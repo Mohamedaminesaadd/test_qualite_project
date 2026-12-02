@@ -1,0 +1,158 @@
+# Ground truth: OWASP Juice Shop (third-party lab application, image pinned in
+# infra/compose.yml).
+#
+# PARTIAL: Juice Shop contains far more weaknesses than listed here. Detections that match
+# no entry are therefore reported as "unverified" (neither TP nor FP). Entries are taken
+# from Juice Shop's documented challenges and only count once verified against the lab
+# instance (verification/juice-shop-v1/). Entries needing synthetic Juice Shop accounts
+# (BOLA on baskets) stay unverified until those accounts exist in the credential vault.
+
+id: juice-shop-v1
+version: "1.0"
+target_id: juice-shop
+specification: evaluation/specs/juice-shop-openapi.yaml
+completeness: partial
+sources:
+  - https://pwning.owasp-juice.shop/companion-guide/latest/part2/  (challenge categories)
+  - OWASP Juice Shop challenges "Login Admin", "Database Schema", "View Basket",
+    "Confidential Document"
+
+vulnerabilities:
+  - id: JS-01
+    title: SQL injection in the login (authentication bypass)
+    categories: [API8:2023, API2:2023]
+    method: POST
+    endpoint: /rest/user/login
+    parameter: email
+    references:
+      cwe: [89, 287]
+      zap_plugins: [40018]
+      techniques: [api8.sqli_boolean_based, api8.sqli_error_based]
+      external: ['Juice Shop challenge "Login Admin" (Injection)']
+    evidence: "email = ' OR 1=1-- logs in as the first user (admin)."
+    verification:
+      kind: active
+      active:
+        technique_id: api8.sqli_boolean_based
+        auth_profile: anonymous
+        mutations:
+          - {location: body, name: email, value: null, payload_ref: login_comment}
+        detectors: [auth_bypass]
+      expect: {status: [200], body_contains: [authentication]}
+
+  - id: JS-02
+    title: SQL injection in the product search
+    categories: [API8:2023]
+    method: GET
+    endpoint: /rest/products/search
+    parameter: q
+    references:
+      cwe: [89, 209]
+      zap_plugins: [40018, 90022]
+      techniques: [api8.sqli_error_based, api8.sqli_boolean_based]
+      external: ['Juice Shop challenges "Database Schema", "User Credentials" (Injection)']
+    evidence: A single quote in q breaks the SQL statement (SQLITE_ERROR).
+    verification:
+      kind: active
+      active:
+        technique_id: api8.sqli_error_based
+        auth_profile: anonymous
+        mutations:
+          - {location: query, name: q, value: null, payload_ref: single_quote}
+        detectors: [error_signature]
+      expect: {status: [500], body_contains: [SQLITE_ERROR]}
+
+  - id: JS-03
+    title: Broken object level authorization on shopping baskets
+    categories: [API1:2023]
+    method: GET
+    endpoint: /rest/basket/{id}
+    parameter: id
+    references:
+      cwe: [639]
+      techniques: [api1.cross_user_object_access]
+      external: ['Juice Shop challenge "View Basket" (Broken Access Control)']
+    evidence: A user's token reads another user's basket.
+    verification:
+      kind: active
+      active:
+        technique_id: api1.cross_user_object_access
+        auth_profile: user_a
+        mutations:
+          - {location: path, name: id, value: "{{OBJECT_ID_OF:user_b}}", payload_ref: null}
+        detectors: [cross_user_access]
+      expect: {status: [200]}
+
+  - id: JS-04
+    title: Permissive CORS policy (any origin)
+    categories: [API8:2023]
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [264, 942]
+      zap_plugins: [10098]
+      techniques: [api8.cors_origin_reflection]
+    evidence: Responses carry Access-Control-Allow-Origin "*".
+    verification:
+      kind: passive
+      passive: {method: GET, path: /rest/languages}
+      expect: {status: [200], header_equals: {Access-Control-Allow-Origin: "*"}}
+
+  - id: JS-05
+    title: Directory listing of /ftp exposes confidential documents
+    categories: [API8:2023, API3:2023]
+    method: GET
+    endpoint: /ftp
+    references:
+      cwe: [548, 200]
+      zap_plugins: [10033]
+      external: ['Juice Shop challenge "Confidential Document" (Sensitive Data Exposure)']
+    evidence: GET /ftp lists files such as acquisitions.md.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /ftp}
+      expect: {status: [200], body_contains: [acquisitions.md]}
+
+  - id: JS-06
+    title: Missing Content-Security-Policy on HTML pages
+    categories: [API8:2023]
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [693]
+      zap_plugins: [10038]
+      techniques: [api8.security_headers_review]
+    evidence: HTML responses (e.g. /ftp) carry no Content-Security-Policy header.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /ftp}
+      expect: {status: [200], header_absent: [Content-Security-Policy]}
+
+negative_controls:
+  - id: JS-N01
+    title: X-Content-Type-Options is set
+    category: API8:2023
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [693]
+      zap_plugins: [10021]
+    rationale: Responses carry X-Content-Type-Options nosniff.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /rest/languages}
+      expect: {header_equals: {X-Content-Type-Options: nosniff}}
+
+  - id: JS-N02
+    title: Anti-clickjacking header is set
+    category: API8:2023
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [1021]
+      zap_plugins: [10020]
+    rationale: Responses carry X-Frame-Options SAMEORIGIN.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /rest/languages}
+      expect: {header_equals: {X-Frame-Options: SAMEORIGIN}}

@@ -1,0 +1,369 @@
+# Controlled laboratory for the AI-Assisted API Security Testing Platform.
+#
+#   docker compose -f infra/compose.yml up -d --build      (all commands: docs/LAB.md)
+#
+# Networks (all addresses fixed; policies/lab-targets.yaml uses the same ones):
+#
+#   lab     10.77.0.0/24  internal + isolated   Juice Shop, DVWA, Library lab, canary, ZAP, portal
+#   core    10.77.1.0/24  internal + isolated   PostgreSQL, backend, scan worker, portal
+#   zapnet  10.77.2.0/24  internal + isolated   ZAP API/proxy <-> backend, portal
+#   llm     10.77.3.0/24  internal              backend, scan worker -> host Ollama (10.77.3.1)
+#   edge    10.77.9.0/24  bridge, no NAT        portal only: publishes 127.0.0.1 ports
+#
+# "internal" = Docker installs no route out (no internet, no LAN). "isolated" =
+# com.docker.network.bridge.gateway_mode_ipv4=isolated: the bridge has no address on
+# the host, so containers cannot reach host services either (verified on Docker 29:
+# without it, an internal network can still reach anything the host serves on
+# 0.0.0.0, such as Ollama). Only the llm network keeps a host gateway, because Ollama
+# runs on the host as an external local service. The scan worker (CrewAI agents) is on
+# core + llm only: it can never reach a lab target or ZAP.
+#
+# Vulnerable applications are reachable from the host only through the portal, bound
+# to 127.0.0.1 (Docker cannot publish ports from internal networks). The portal is a
+# plain TCP forwarder with a fixed configuration that listens on its edge address only,
+# so lab containers cannot use it to reach the backend or ZAP. The backend listens on
+# its core address only, so ZAP (which parses hostile lab content) cannot reach it.
+#
+# Rules checked by tests/security/test_docker_isolation.py and, on the running lab, by
+# infra/scripts/verify-lab-isolation.sh.
+
+name: aisec
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: "no"          # a vulnerable lab never starts by itself (e.g. after a reboot)
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+networks:
+  lab:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: aisec-lab
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+  core:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: aisec-core
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.77.1.0/24
+  zapnet:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: aisec-zapnet
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.77.2.0/24
+  llm:
+    driver: bridge
+    internal: true       # no internet; the host gateway 10.77.3.1 reaches host Ollama
+    driver_opts:
+      com.docker.network.bridge.name: aisec-llm
+    ipam:
+      config:
+        - subnet: 10.77.3.0/24
+  edge:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: aisec-edge
+      com.docker.network.bridge.enable_ip_masquerade: "false"   # no NAT: no way out
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"  # default bind = localhost
+    ipam:
+      config:
+        - subnet: 10.77.9.0/24
+
+volumes:
+  pgdata: {}     # platform database (scan runs, normalized alerts)
+  api-data: {}   # backend audit log and security attestation (/app/out)
+
+secrets:
+  zap_api_key:
+    file: ./secrets/zap_api_key.txt
+  api_token:
+    file: ./secrets/api_token.txt
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  library_lab_users:
+    file: ./secrets/library_lab_users.json
+
+services:
+  # ---------------------------------------------------------------- vulnerable lab apps
+  juice-shop:
+    image: bkimminich/juice-shop:latest@sha256:877fc77b12d72b42e486eb09b6b1711cc56514306d92006b284e7e7cf076a809
+    <<: *hardening
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "require('http').get('http://127.0.0.1:3000/rest/admin/application-version',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      lab:
+        ipv4_address: 10.77.0.10
+        aliases: [juice-shop.lab]
+
+  dvwa:
+    image: vulnerables/web-dvwa:latest@sha256:dae203fe11646a86937bf04db0079adef295f426da68a92b40e3b181f337daa7
+    <<: *hardening
+    # Apache + MariaDB in one container: needs to start as root and drop privileges.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, NET_BIND_SERVICE, KILL]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1/login.php\")===false ? 1 : 0);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    networks:
+      lab:
+        ipv4_address: 10.77.0.11
+        aliases: [dvwa.lab]
+
+  library-lab:
+    # Deliberately vulnerable Library API (infra/lab/library_api.py): the evaluation target
+    # with a complete ground truth (evaluation/ground-truth/library-lab.yaml).
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    command: ["python", "/lab/library_api.py"]
+    environment:
+      LIBRARY_LAB_USERS: /run/secrets/library_lab_users
+    secrets: [library_lab_users]
+    volumes:
+      - ./lab/library_api.py:/lab/library_api.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/books', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      lab:
+        ipv4_address: 10.77.0.12
+        aliases: [library.lab]
+
+  canary:
+    # Receives SSRF callbacks ({{CANARY_URL}}); logs every request it gets.
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    <<: *hardening
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 64m
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0", "--directory", "/tmp"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    networks:
+      lab:
+        ipv4_address: 10.77.0.53
+        aliases: [canary.lab]
+
+  # ---------------------------------------------------------------- OWASP ZAP
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # ZAP 2.17.1
+    <<: *hardening
+    user: zap
+    mem_limit: 2g
+    secrets: [zap_api_key]
+    # -silent: no unsolicited requests (no update checks, no news).
+    # view.mode=safe: ZAP starts in safe mode (no spider, active scan or fuzzing); the
+    #   controller re-enforces it before every use.
+    # -host 10.77.2.20: proxy and API listen on the control network only, so lab
+    #   applications cannot use ZAP as a proxy or reach its API.
+    # api.addrs: ZAP checks both the client address and the Host header against this
+    #   list: clients must be on the control network, and the only Host accepted is
+    #   "zap" (DNS-rebinding guard; the client always sends it, also through the
+    #   localhost portal). The API key is required for every call. Passive scanning is configured per target by the
+    #   backend (safe mode, contexts restricted to policies/lab-targets.yaml).
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        exec zap.sh -daemon -silent -host 10.77.2.20 -port 8080
+        -config view.mode=safe
+        -config api.key="$$(cat /run/secrets/zap_api_key)"
+        -config api.disablekey=false
+        -config api.incerrordetails=false
+        -config 'api.addrs.addr(0).name=10\.77\.2\..*'
+        -config 'api.addrs.addr(0).regex=true'
+        -config 'api.addrs.addr(1).name=zap'
+        -config 'api.addrs.addr(1).regex=false'
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H \"X-ZAP-API-Key: $$(cat /run/secrets/zap_api_key)\" http://10.77.2.20:8080/JSON/core/view/version/"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    networks:
+      lab:
+        ipv4_address: 10.77.0.20
+      zapnet:
+        ipv4_address: 10.77.2.20
+
+  # ---------------------------------------------------------------- platform
+  postgres:
+    image: postgres:16@sha256:11a9d238fbb48bab14599c57e41123254452b1a2d93c6c8595bce96f346bd082
+    <<: *hardening
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 512m
+    shm_size: 128m
+    environment:
+      POSTGRES_DB: aisec
+      POSTGRES_USER: aisec
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "aisec", "-d", "aisec"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      core:
+        ipv4_address: 10.77.1.5
+
+  api:
+    build:
+      context: ../backend/services
+      dockerfile: api/Dockerfile
+      target: api
+    image: aisec-api:dev
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    environment:
+      OLLAMA_BASE_URL: http://10.77.3.1:11434          # Ollama on the host (external service)
+      OLLAMA_MODEL: aisec-qwen2.5:14b-ctx8k
+      ZAP_API_URL: http://10.77.2.20:8080
+      ZAP_API_KEY_FILE: /run/secrets/zap_api_key
+      API_TOKEN_FILE: /run/secrets/api_token
+      DATABASE_HOST: postgres
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      LAB_TARGETS_PATH: /app/policies/lab-targets.yaml
+      SAFE_CATALOGUE_PATH: /app/policies/safe-testing-catalogue.yaml
+      ZAP_ACTIVE_SCAN_CONFIG_PATH: /app/policies/zap-active-scan.yaml
+      LAB_EXECUTION_ENABLED: "false"
+      SCAN_WORKER: external            # CrewAI runs in the worker service, never in a request
+      LOG_FORMAT: json
+    secrets: [api_token, zap_api_key, postgres_password]
+    # Applies the Alembic migrations, then serves on the core address only.
+    command: ["sh", "-c", "alembic -c /app/alembic.ini upgrade head && exec uvicorn aisec_api.main:app --host 10.77.1.30 --port 8000 --no-server-header --no-proxy-headers"]
+    volumes:
+      - ../policies:/app/policies:ro
+      - api-data:/app/out
+    depends_on:
+      postgres:
+        condition: service_healthy
+      zap:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://10.77.1.30:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      core:
+        ipv4_address: 10.77.1.30
+      zapnet:
+        ipv4_address: 10.77.2.30
+      llm:
+        ipv4_address: 10.77.3.30
+
+  worker:
+    # The CrewAI multi-agent workflow. Claims scan jobs from PostgreSQL; LLM via host Ollama.
+    build:
+      context: ../backend/services
+      dockerfile: api/Dockerfile
+      target: worker
+    image: aisec-worker:dev
+    <<: *hardening
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 2g
+    environment:
+      OLLAMA_BASE_URL: http://10.77.3.1:11434
+      OLLAMA_MODEL: aisec-qwen2.5:14b-ctx8k
+      OLLAMA_REQUEST_TIMEOUT_S: "900"
+      RECON_BATCH_SIZE: "2"
+      ANALYSIS_BATCH_SIZE: "2"
+      DATABASE_HOST: postgres
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      LAB_TARGETS_PATH: /app/policies/lab-targets.yaml
+      SAFE_CATALOGUE_PATH: /app/policies/safe-testing-catalogue.yaml
+      LAB_EXECUTION_ENABLED: "false"
+      LOG_FORMAT: json
+    secrets: [postgres_password]
+    volumes:
+      - ../policies:/app/policies:ro
+    depends_on:
+      api:
+        condition: service_healthy   # migrations applied
+    healthcheck:
+      test: ["CMD", "aisec-scan-worker", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      core:
+        ipv4_address: 10.77.1.40
+      llm:
+        ipv4_address: 10.77.3.40
+
+  # ---------------------------------------------------------------- localhost portal
+  portal:
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3  # nginx 1.30.8
+    <<: *hardening
+    user: "101:101"
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    mem_limit: 64m
+    entrypoint: ["nginx", "-c", "/etc/nginx/aisec-portal.conf", "-g", "daemon off;"]
+    volumes:
+      - ./portal/nginx.conf:/etc/nginx/aisec-portal.conf:ro
+    ports:                      # localhost only; never 0.0.0.0
+      - "127.0.0.1:3100:3100"   # Juice Shop
+      - "127.0.0.1:4280:4280"   # DVWA
+      - "127.0.0.1:3200:3200"   # Library lab
+      - "127.0.0.1:8090:8090"   # ZAP API + proxy (API key required for the API)
+      - "127.0.0.1:8088:8088"   # FastAPI backend (bearer token required)
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8099/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      edge:
+        ipv4_address: 10.77.9.2
+        gw_priority: 1
+      lab:
+        ipv4_address: 10.77.0.2
+      zapnet:
+        ipv4_address: 10.77.2.2
+      core:
+        ipv4_address: 10.77.1.2

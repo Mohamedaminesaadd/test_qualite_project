@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aisec-api"
+version = "0.1.0"
+description = "FastAPI backend of the AI-Assisted API Security Testing Platform (lab, ZAP, readiness)."
+readme = "README.md"
+requires-python = ">=3.12"
+# Runtime needs the aisec-worker package (installed separately, --no-deps in the image so
+# the API container carries no agent/LLM framework) plus these:
+dependencies = [
+    "fastapi>=0.115,<1",
+    "sqlalchemy[asyncio]>=2.0.30,<2.1",
+    "alembic>=1.13,<2",
+    "uvicorn>=0.30,<1",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.5,<3",
+    "httpx>=0.27,<1",
+    "structlog>=24.4",
+    "pyyaml>=6.0",
+    "openai>=1.50,<3",
+    "cryptography>=43",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "pytest-timeout>=2.3", "ruff>=0.7"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aisec_api"]
+
+[project.scripts]
+aisec-scan-worker = "aisec_api.engine.worker:main"
+aisec-api-admin = "aisec_api.admin:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "../worker/tests"]
+timeout = 300
+filterwarnings = [
+    "ignore::DeprecationWarning:crewai.*",
+    "ignore::DeprecationWarning:aisec_worker.agents.permissions",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+ignore = ["RUF012"]  # SQLAlchemy declarative class attributes
+
+[tool.ruff.lint.isort]
+known-first-party = ["aisec_api", "aisec_worker"]

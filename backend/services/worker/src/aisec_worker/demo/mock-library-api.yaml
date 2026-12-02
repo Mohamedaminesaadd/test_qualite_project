@@ -1,0 +1,110 @@
+# MOCK API for demonstrations and tests. No such service exists; nothing is ever sent to it.
+# The simulated lab (aisec_worker/demo/mock_lab.py) answers on its behalf, with a few
+# deliberate weaknesses so the agents have something to find.
+openapi: 3.0.3
+info:
+  title: Mock Library API (lab)
+  version: 0.9.0
+servers:
+  - url: http://mock-library.lab:8080
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Member:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        email: {type: string}
+        role: {type: string}
+        passwordHash: {type: string}
+    Book:
+      type: object
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        author: {type: string}
+paths:
+  /api/auth/login:
+    post:
+      summary: Log in with a username and password
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: {type: string}
+        '401': {description: invalid credentials}
+  /api/members/{memberId}:
+    parameters:
+      - {name: memberId, in: path, required: true, schema: {type: integer}}
+    get:
+      summary: Get a library member's profile
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Member'}
+    patch:
+      summary: Update a library member's profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                email: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Member'}
+  /api/books:
+    get:
+      summary: Search the catalogue of books
+      security:
+        - {}
+      parameters:
+        - {name: search, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Book'}
+  /api/admin/reports:
+    get:
+      summary: Download administrative loan reports
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reports: {type: array, items: {type: string}}

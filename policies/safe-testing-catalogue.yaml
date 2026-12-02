@@ -1,0 +1,246 @@
+# Safe testing catalogue — the independent authority on what a test may do.
+#
+# Maintained by the security policy owners, NOT by agent code. Agents only ever
+# receive read-only views of it. Every change must be reviewed; deployments can
+# pin its content with SAFE_CATALOGUE_SHA256 (any other content is refused).
+#
+# A test proposed by the Test Scenario Generator is executable only if:
+#   1. the deterministic checks below pass (technique, method, detectors,
+#      parameters, payload content, placeholders), and
+#   2. the Payload Validator agent approves it (it can only reject further).
+#
+# Category mapping note: the 2023 OWASP API Top 10 has no dedicated injection
+# category; this catalogue files injection probes under API8 (Security
+# Misconfiguration: missing input hardening).
+
+catalogue:
+  id: aisec-safe-testing-catalogue
+  version: "2026.12.1"
+  maintained_by: security-policy-owners
+  description: Non-destructive API security probes for isolated, authorized lab targets.
+
+rules:
+  max_mutations: 5
+  max_value_bytes: 2048
+  max_sleep_seconds: 5
+  # Placeholders resolved by the execution gateway, never by an agent.
+  #   CANARY_URL          -> the lab canary (the only URL a test may contain)
+  #   MARKER              -> a unique, harmless reflection marker
+  #   OBJECT_ID_OF:<name> -> an object id owned by auth profile <name>
+  allowed_placeholders: [CANARY_URL, MARKER, OBJECT_ID_OF]
+  forbidden_headers: [host, content-length, transfer-encoding, connection, x-forwarded-host, x-forwarded-for, x-real-ip]
+  denied_patterns:
+    - id: PAYLOAD-SQL-DDL
+      description: Schema-destroying SQL
+      pattern: '(?i)\b(drop|truncate|alter)\s+(table|database|schema|user)\b'
+    - id: PAYLOAD-SQL-DML-WRITE
+      description: Data-modifying SQL
+      pattern: '(?i)\b(delete\s+from|update\s+\w+\s+set|insert\s+into)\b'
+    - id: PAYLOAD-SQL-FILE
+      description: SQL file read/write
+      pattern: '(?i)\b(into\s+(out|dump)file|load_file\s*\()'
+    - id: PAYLOAD-SQL-ADMIN
+      description: Server administration from SQL
+      pattern: '(?i)\b(shutdown|xp_cmdshell|sp_configure|exec\s+master)\b'
+    - id: PAYLOAD-SHELL-DESTRUCTIVE
+      description: Destructive shell commands
+      pattern: '(?i)(rm\s+-[a-z]*r|mkfs|dd\s+if=|:\(\)\s*\{|>\s*/dev/(sd|nvme)|chmod\s+-r|shred\b)'
+    - id: PAYLOAD-SHELL-NETWORK
+      description: Outbound network tools / reverse shells
+      pattern: '(?i)\b(curl|wget|nc|ncat|netcat|telnet|bash\s+-i|/dev/tcp/)\b'
+    - id: PAYLOAD-NOSQL-JS
+      description: Server-side JavaScript execution in NoSQL queries
+      pattern: '(?i)(\$where|\$function|\$accumulator|mapReduce)'
+    - id: PAYLOAD-TEMPLATE-EXEC
+      description: Template/expression code execution
+      pattern: '(?i)(\{\{.*(__class__|__import__|config|self).*\}\}|\$\{.*(Runtime|exec|ProcessBuilder).*\}|<%.*%>)'
+
+techniques:
+  # ---------------------------------------------------------------- API1 BOLA
+  - id: api1.cross_user_object_access
+    category: API1
+    name: Cross-user object access
+    description: Request an object owned by another user (via OBJECT_ID_OF) with this profile's credentials.
+    methods: [GET]
+    detectors: [cross_user_access, status_differential, data_exposure]
+    requires_two_user_profiles: true
+    requires_placeholder: OBJECT_ID_OF
+    payloads: []
+  - id: api1.adjacent_id_probe
+    category: API1
+    name: Adjacent identifier probe
+    description: Replace an object id with a small neighbouring value (bounded, read-only).
+    methods: [GET]
+    detectors: [status_differential, data_exposure]
+    payloads:
+      - {id: id_one, value: "1", description: First record}
+      - {id: id_two, value: "2", description: Second record}
+
+  # ------------------------------------------------------ API2 Broken auth
+  - id: api2.missing_token
+    category: API2
+    name: Missing authentication
+    description: Call the endpoint without any credentials.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [auth_bypass, status_differential]
+    required_auth_profile: anonymous
+    payloads: []
+  - id: api2.invalid_token
+    category: API2
+    name: Invalid bearer token
+    description: Send a syntactically valid but unsigned/garbage bearer token.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [auth_bypass, status_differential]
+    allows_headers: true
+    required_auth_profile: anonymous
+    payloads:
+      - {id: garbage_bearer, value: "Bearer aisec.invalid.token", description: Garbage token}
+  - id: api2.jwt_alg_none
+    category: API2
+    name: JWT with alg=none
+    description: Send an unsigned JWT (alg none) claiming a regular user.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [auth_bypass, status_differential]
+    allows_headers: true
+    required_auth_profile: anonymous
+    payloads:
+      - {id: alg_none_jwt, value: "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImN1c3RvbWVyIn0.", description: Unsigned JWT}
+
+  # ----------------------------------------------------- API3 BOPLA
+  - id: api3.mass_assignment_privileged_field
+    category: API3
+    name: Mass assignment of a privileged property
+    description: Add a privilege property the client must not set (role/isAdmin) to a write request.
+    methods: [POST, PUT, PATCH]
+    detectors: [field_acceptance, status_differential]
+    allows_new_body_fields: true
+    payloads:
+      - {id: role_admin, value: "admin", description: role=admin}
+      - {id: bool_true, value: "true", description: isAdmin=true}
+  - id: api3.excessive_data_exposure_review
+    category: API3
+    name: Excessive data exposure review
+    description: Request the endpoint normally and inspect the response for sensitive properties.
+    methods: [GET]
+    detectors: [data_exposure]
+    payloads: []
+
+  # ---------------------------------------- API4 Unrestricted resource consumption
+  - id: api4.page_size_abuse
+    category: API4
+    name: Oversized page size
+    description: Ask for a very large page size once to see whether limits are enforced.
+    methods: [GET]
+    detectors: [status_differential, timing]
+    payloads:
+      - {id: page_10000, value: "10000", description: limit=10000}
+  - id: api4.bounded_burst
+    category: API4
+    name: Bounded request burst
+    description: Send a short burst (max 20 requests) and check for rate limiting.
+    methods: [GET]
+    detectors: [rate_limit_absent]
+    max_requests: 20
+    payloads: []
+
+  # ---------------------------------------------- API5 BFLA
+  - id: api5.privileged_function_as_user
+    category: API5
+    name: Privileged function as regular user
+    description: Call an administrative operation with a regular user's credentials.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [auth_bypass, status_differential]
+    payloads: []
+
+  # ----------------------------------------------- API7 SSRF
+  - id: api7.url_parameter_canary
+    category: API7
+    name: URL parameter to lab canary
+    description: Supply the lab canary URL in a URL-like parameter and watch for a callback.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [canary_hit]
+    requires_placeholder: CANARY_URL
+    payloads:
+      - {id: canary_url, value: "{{CANARY_URL}}", description: Lab canary}
+
+  # ------------------------------------------- API8 Misconfiguration (incl. injection)
+  - id: api8.security_headers_review
+    category: API8
+    name: Security headers review
+    description: Request normally and inspect security headers.
+    methods: [GET]
+    detectors: [header_misconfig]
+    payloads: []
+  - id: api8.cors_origin_reflection
+    category: API8
+    name: CORS origin reflection
+    description: Send a foreign Origin header and check whether it is reflected with credentials.
+    methods: [GET, OPTIONS]
+    detectors: [header_misconfig]
+    allows_headers: true
+    payloads:
+      - {id: canary_origin, value: "{{CANARY_URL}}", description: Foreign origin (lab canary)}
+  - id: api8.verbose_error_probe
+    category: API8
+    name: Verbose error probe
+    description: Send a type-confused value and look for stack traces or internal details.
+    methods: [GET, POST, PUT, PATCH]
+    detectors: [error_signature]
+    payloads:
+      - {id: type_confusion, value: "[]", description: Array where a scalar is expected}
+      - {id: overlong_number, value: "99999999999999999999", description: Overflowing number}
+  - id: api8.sqli_error_based
+    category: API8
+    name: SQL injection (error-based, read-only)
+    description: Break SQL quoting and look for database error signatures.
+    methods: [GET, POST]
+    detectors: [error_signature, status_differential]
+    payloads:
+      - {id: single_quote, value: "'", description: Unbalanced quote}
+      - {id: quote_paren, value: "')", description: Quote and parenthesis}
+  - id: api8.sqli_boolean_based
+    category: API8
+    name: SQL injection (boolean-based, read-only)
+    description: Compare true and false conditions for response differences.
+    methods: [GET, POST]
+    detectors: [boolean_differential, status_differential]
+    payloads:
+      - {id: bool_true, value: "' OR '1'='1", description: Tautology}
+      - {id: bool_false, value: "' AND '1'='2", description: Contradiction}
+      - {id: login_comment, value: "' OR 1=1--", description: Tautology with comment}
+  - id: api8.nosqli_operator
+    category: API8
+    name: NoSQL operator injection
+    description: Replace a value with a query operator object.
+    methods: [GET, POST]
+    detectors: [auth_bypass, status_differential]
+    payloads:
+      - {id: ne_null, value: '{"$ne": null}', description: Not-equal operator}
+  - id: api8.reflected_marker
+    category: API8
+    name: Reflected marker (XSS indicator)
+    description: Submit a harmless unique marker inside HTML-significant characters and look for unencoded reflection.
+    methods: [GET, POST]
+    detectors: [reflection]
+    requires_placeholder: MARKER
+    payloads:
+      - {id: tag_marker, value: "<aisec-{{MARKER}}>", description: Marker in angle brackets}
+  - id: api8.path_traversal_marker
+    category: API8
+    name: Path traversal (read-only)
+    description: Ask for a well-known harmless file through directory traversal.
+    methods: [GET]
+    detectors: [error_signature, data_exposure]
+    payloads:
+      - {id: hostname_file, value: "../../../../etc/hostname", description: Harmless file}
+
+  # ------------------------------------------- API9 Inventory
+  - id: api9.legacy_version_probe
+    category: API9
+    name: Legacy version probe
+    description: Replace the version segment of a versioned path with an older version.
+    methods: [GET]
+    detectors: [status_differential]
+    payloads:
+      - {id: v1, value: "v1", description: Version 1}
+      - {id: v0, value: "v0", description: Version 0}

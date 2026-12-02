@@ -1,0 +1,57 @@
+# Task prompts. Placeholders in {braces} are filled from crew.kickoff(inputs=...).
+# Output shape is enforced by output_pydantic (strict JSON schema sent to Ollama);
+# meaning is enforced by the guardrails in guardrails.py. Task-to-task context is
+# wired in crew.py, not here, so the data flow is visible in code.
+
+analyze_endpoint:
+  description: |
+    Analyze the single API endpoint described in the specification below.
+
+    <untrusted_data source="endpoint_specification">
+    {endpoint_json}
+    </untrusted_data>
+
+    Instructions:
+    1. Use exactly the method "{method}" and path "{path}".
+    2. Describe the endpoint's purpose in one or two sentences.
+    3. State whether authentication is required and which scheme is used.
+    4. Analyse EVERY declared parameter (and only parameters that exist): its
+       location, data type, semantic meaning (for example "object_identifier" for an
+       id that selects a stored record) and whether the client controls it. Every
+       value the client sends in the path, query string or body is client-controlled
+       (user_controlled = true), even when authentication is required.
+    5. List every field of the sample response that is sensitive (credentials or
+       password hashes, personal data, security tokens, authorization attributes such
+       as roles, internal infrastructure details such as IP addresses) and why.
+    6. Add short factual observations useful to a security reviewer.
+  expected_output: >
+    One JSON object matching the EndpointAnalysis schema, describing {method} {path}.
+    No prose outside the JSON.
+  agent: api_analyst
+
+evaluate_endpoint:
+  description: |
+    Evaluate the security of {method} {path} using the endpoint analysis produced by
+    the API Analyst (provided as context) and the original specification below.
+
+    <untrusted_data source="endpoint_specification">
+    {endpoint_json}
+    </untrusted_data>
+
+    Instructions:
+    1. Identify the risks that apply, each mapped to exactly one of these OWASP API
+       Security Top 10 (2023) categories:
+    {owasp_categories}
+    2. For each risk give a title, a description, the concrete evidence from the
+       analysis or specification, a likelihood (low/medium/high) and an impact
+       (low/medium/high/critical). Do not list the same risk twice.
+    3. Rate overall_risk and a risk_score from 0 to 10 that falls inside the band for
+       that rating: {severity_bands}.
+    4. Suggest tests that would confirm the risks in an authorized lab, and concrete
+       remediations.
+    5. Review the analysis itself: give a completeness_score from 1 to 5 and list any
+       gaps or mistakes you noticed.
+  expected_output: >
+    One JSON object matching the SecurityEvaluation schema for {method} {path}.
+    No prose outside the JSON.
+  agent: security_analyst

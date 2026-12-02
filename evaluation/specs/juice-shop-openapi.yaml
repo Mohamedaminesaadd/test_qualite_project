@@ -1,0 +1,104 @@
+# OWASP Juice Shop: the subset of its REST API used as the evaluation surface.
+# Juice Shop publishes no complete OpenAPI document for these routes; this description was
+# written from the application's documented REST API (https://pwning.owasp-juice.shop) and
+# checked against the running lab instance (v17/18 image pinned in infra/compose.yml).
+# Both systems under evaluation receive exactly this description.
+openapi: 3.0.3
+info:
+  title: OWASP Juice Shop REST API (evaluation subset)
+  version: "17"
+servers:
+  - url: http://juice-shop.lab:3000
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /rest/user/login:
+    post:
+      summary: Log in with e-mail and password
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: string}
+                password: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authentication:
+                    type: object
+                    properties:
+                      token: {type: string}
+        '401': {description: invalid credentials}
+  /rest/products/search:
+    get:
+      summary: Search products by name or description
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200': {description: ok}
+  /api/Products/{id}:
+    get:
+      summary: Get one product
+      security: []
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: ok}
+  /rest/basket/{id}:
+    get:
+      summary: Get a shopping basket
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: ok}
+  /api/Users/{id}:
+    get:
+      summary: Get a user account
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: integer}
+                  email: {type: string}
+                  role: {type: string}
+                  password: {type: string}
+                  lastLoginIp: {type: string}
+  /rest/admin/application-version:
+    get:
+      summary: Application version
+      security: []
+      responses:
+        '200': {description: ok}
+  /rest/languages:
+    get:
+      summary: Available languages
+      security: []
+      responses:
+        '200': {description: ok}
+  /ftp:
+    get:
+      summary: Public file directory
+      security: []
+      responses:
+        '200': {description: ok}

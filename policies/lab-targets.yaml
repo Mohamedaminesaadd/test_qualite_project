@@ -1,0 +1,82 @@
+# Registered laboratory targets: the ONLY destinations the platform may test.
+#
+# Maintained by the lab administrators, never by agents. Each entry is validated
+# when loaded (enforcement/targets.py):
+#   * environment must be "lab";
+#   * lab networks must be private and no broader than /16;
+#   * IP hosts and declared host addresses must lie inside the lab networks;
+#   * no lab network may overlap a protected network: loopback, link-local/metadata,
+#     and the platform networks listed under denied_networks.
+#
+# The addresses match infra/compose.yml. The "lab" network (10.77.0.0/24) is
+# internal and isolated: no route to the internet, the host or the LAN. Only the
+# vulnerable applications, the canary, OWASP ZAP and the localhost portal are
+# attached to it. host_addresses pins each name to its static Docker IP, so the
+# scope validator never depends on DNS for lab hosts.
+
+denied_networks:
+  - 10.77.1.0/24   # core: PostgreSQL, FastAPI backend
+  - 10.77.2.0/24   # zapnet: ZAP API/proxy control channel (backend, portal)
+  - 10.77.3.0/24   # llm: backend -> host Ollama (external local service)
+  - 10.77.9.0/24   # edge: the localhost-only portal
+
+targets:
+  - target_id: juice-shop
+    name: OWASP Juice Shop (lab)
+    environment: lab
+    base_url: http://juice-shop.lab:3000/
+    allowed_hosts: [juice-shop.lab]
+    host_addresses: {juice-shop.lab: [10.77.0.10]}
+    allowed_ports: [3000]
+    lab_networks: [10.77.0.0/24]
+    path_prefixes: [/]
+    excluded_paths: [/socket.io]
+    allowed_methods: [GET, HEAD, OPTIONS, POST, PUT, PATCH]
+    requests_per_second: 5
+    burst: 5
+    max_requests_per_campaign: 500
+    max_concurrency: 2
+    connect_timeout_s: 3
+    read_timeout_s: 10
+    max_response_bytes: 1000000
+    canary_url: http://canary.lab:8080/aisec-canary
+
+  - target_id: dvwa
+    name: Damn Vulnerable Web Application (lab)
+    environment: lab
+    base_url: http://dvwa.lab/
+    allowed_hosts: [dvwa.lab]
+    host_addresses: {dvwa.lab: [10.77.0.11]}
+    allowed_ports: [80]
+    lab_networks: [10.77.0.0/24]
+    path_prefixes: [/vulnerabilities, /login.php, /index.php]
+    excluded_paths: [/setup.php, /logout.php, /security.php]   # setup.php resets the database
+    allowed_methods: [GET, POST]
+    requests_per_second: 2
+    burst: 2
+    max_requests_per_campaign: 200
+    max_concurrency: 1
+    connect_timeout_s: 3
+    read_timeout_s: 10
+    max_response_bytes: 500000
+    canary_url: http://canary.lab:8080/aisec-canary
+
+  - target_id: library-lab
+    name: Library Lab API (evaluation target)
+    environment: lab
+    base_url: http://library.lab:8080/
+    allowed_hosts: [library.lab]
+    host_addresses: {library.lab: [10.77.0.12]}
+    allowed_ports: [8080]
+    lab_networks: [10.77.0.0/24]
+    path_prefixes: [/api]
+    excluded_paths: []
+    allowed_methods: [GET, HEAD, OPTIONS, POST, PATCH]
+    requests_per_second: 5
+    burst: 5
+    max_requests_per_campaign: 300
+    max_concurrency: 2
+    connect_timeout_s: 3
+    read_timeout_s: 10
+    max_response_bytes: 200000
+    canary_url: http://canary.lab:8080/aisec-canary

@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aisec-worker"
+version = "0.1.0"
+description = "AI reasoning plane (CrewAI + local Ollama) of the AI-Assisted API Security Testing Platform"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = { text = "Proprietary" }
+dependencies = [
+    # Pinned: CrewAI changes LLM routing between minor releases (see README, "Why no LiteLLM").
+    # 1.15.41 was released 2026-11-12; bump deliberately and re-run the integration suite.
+    "crewai==1.15.41",
+    "openai>=2.30,<3",              # exception types for error mapping (transitive via crewai)
+    "pydantic>=2.11.9,<2.13",
+    "pydantic-settings>=2.14.2,<3",
+    "httpx>=0.28.1,<0.29",
+    "structlog>=25.1,<27",
+    "pyyaml>=6.0,<7",               # safe_load only (untrusted OpenAPI, catalogue)
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9,<10",
+    "pytest-timeout>=2.3,<3",
+    "ruff>=0.15,<1",
+]
+
+[project.scripts]
+aisec-worker = "aisec_worker.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aisec_worker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]  # shared helpers: `from support.fake_llm import ScriptedLLM`
+# Unit tests run by default and never need Ollama. Live tests: `pytest -m integration`.
+addopts = "-ra --strict-markers -m 'not integration'"
+markers = [
+    "integration: requires a running Ollama server and the configured model (slow on CPU)",
+]
+timeout = 120
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    "RUF012",  # CrewAI's @CrewBase pattern uses mutable class attributes
+    "UP046",   # keep classic TypeVar generics for readability
+    "UP047",
+]

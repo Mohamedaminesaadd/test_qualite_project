@@ -1,0 +1,39 @@
+{
+  "method": "GET",
+  "path": "/api/Users/{id}",
+  "description": "Returns a single user account record by its numeric id (OWASP Juice Shop style lab target).",
+  "authentication": {
+    "scheme": "bearer",
+    "location": "header",
+    "name": "Authorization"
+  },
+  "parameters": [
+    {
+      "name": "id",
+      "location": "path",
+      "type": "integer",
+      "required": true,
+      "description": "Numeric identifier of the user account."
+    }
+  ],
+  "sample_response": {
+    "status": 200,
+    "body": {
+      "status": "success",
+      "data": {
+        "id": 1,
+        "username": "",
+        "email": "admin@juice-sh.op",
+        "password": "0192023a7bbd73250516f069df18b500",
+        "role": "admin",
+        "deluxeToken": "",
+        "lastLoginIp": "10.0.2.15",
+        "profileImage": "assets/public/images/uploads/defaultAdmin.png",
+        "totpSecret": "",
+        "isActive": true,
+        "createdAt": "2026-11-30T09:12:44.000Z",
+        "updatedAt": "2026-11-30T09:12:44.000Z"
+      }
+    }
+  }
+}

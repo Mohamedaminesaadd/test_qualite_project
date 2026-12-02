@@ -1,0 +1,30 @@
+# OWASP ZAP active scanning: a separately reviewed laboratory configuration.
+#
+# Active scanning sends attack traffic. It stays DISABLED unless a human reviewer
+# changes this file in a reviewed change AND pins its exact content:
+#
+#   1. set enabled: true, reviewed_by, reviewed_on, expires_on (<= 30 days later),
+#      targets (registered lab target ids only) and, if needed, the policy;
+#   2. sha256sum policies/zap-active-scan.yaml
+#   3. export ZAP_ACTIVE_SCAN_CONFIG_SHA256=<that hash>  (any later edit is refused)
+#
+# The scan also needs the lab execution gate (`aisec-worker security selftest` passed
+# and LAB_EXECUTION_ENABLED=true) and a named human starting it. ZAP runs in
+# *protected* mode during the scan (attacks only URLs in the target's context) and is
+# switched back to *safe* mode afterwards. See docs/LAB.md, "Active scanning".
+
+active_scan:
+  enabled: false
+  reviewed_by: null
+  reviewed_on: null
+  expires_on: null
+  targets: []
+  policy:
+    attack_strength: LOW          # LOW or MEDIUM only
+    alert_threshold: MEDIUM
+    max_rule_duration_minutes: 5  # <= 10
+    max_scan_duration_minutes: 30 # <= 60
+    threads_per_host: 1           # <= 2
+    delay_ms: 250                 # >= 100
+    disabled_scanner_ids: []
+  notes: ""
