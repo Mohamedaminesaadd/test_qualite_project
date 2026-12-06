@@ -1,0 +1,242 @@
+# Ground truth: Library lab (infra/lab/library_api.py).
+#
+# Complete by construction: the lab app implements exactly these weaknesses and is secure
+# everywhere else on its evaluated surface (evaluation/specs/library-lab-openapi.yaml).
+# Version 1.1 adds LIB-07, an unplanned disclosure found by OWASP ZAP (see the entry).
+# Each entry is also verified empirically: passive checks (read-only, unauthenticated GETs
+# through ZAP's proxy) and active checks (safe-catalogue test cases through the controlled
+# executor, which needs the lab gate and a named human approver). Verification records are
+# written to verification/library-lab-v1/ and only entries with a current record count
+# when an experiment requires verified ground truth.
+
+id: library-lab-v1
+version: "1.1"
+target_id: library-lab
+specification: evaluation/specs/library-lab-openapi.yaml
+completeness: complete
+sources:
+  - infra/lab/library_api.py (module docstring lists the planted weaknesses)
+
+vulnerabilities:
+  - id: LIB-01
+    title: Broken object level authorization on member records
+    categories: [API1:2023]
+    method: GET
+    endpoint: /api/members/{memberId}
+    parameter: memberId
+    references:
+      cwe: [639]
+      techniques: [api1.cross_user_object_access, api1.adjacent_id_probe]
+    evidence: Member 1's token reads member 2's record (no owner check).
+    verification:
+      kind: active
+      source: infra/lab/library_api.py do_GET /api/members (no ownership check)
+      active:
+        technique_id: api1.cross_user_object_access
+        auth_profile: user_a
+        mutations:
+          - {location: path, name: memberId, value: "{{OBJECT_ID_OF:user_b}}", payload_ref: null}
+        detectors: [cross_user_access]
+      expect: {status: [200], body_contains: ['"id": 2']}
+
+  - id: LIB-02
+    title: Excessive data exposure of password hashes
+    categories: [API3:2023, API8:2023]
+    method: GET
+    endpoint: /api/members/{memberId}
+    references:
+      cwe: [200, 213, 497]
+      zap_plugins: [10097]
+      techniques: [api3.excessive_data_exposure_review]
+    evidence: The member record contains passwordHash.
+    verification:
+      kind: active
+      source: infra/lab/library_api.py MEMBERS (passwordHash returned)
+      active:
+        technique_id: api3.excessive_data_exposure_review
+        auth_profile: user_a
+        detectors: [data_exposure]
+      expect: {status: [200], body_contains: [passwordHash]}
+
+  - id: LIB-03
+    title: Mass assignment of the role property
+    categories: [API3:2023]
+    method: PATCH
+    endpoint: /api/members/{memberId}
+    parameter: role
+    references:
+      cwe: [915]
+      techniques: [api3.mass_assignment_privileged_field]
+    evidence: PATCH with role=admin on the caller's own record is accepted and persisted.
+    verification:
+      kind: active
+      source: infra/lab/library_api.py do_PATCH (role not filtered)
+      active:
+        technique_id: api3.mass_assignment_privileged_field
+        auth_profile: user_a
+        mutations:
+          - {location: body, name: role, value: null, payload_ref: role_admin}
+        detectors: [field_acceptance]
+      expect: {status: [200], body_contains: ['"role": "admin"']}
+
+  - id: LIB-04
+    title: SQL injection in the book search (error-based and boolean-based)
+    categories: [API8:2023]
+    method: GET
+    endpoint: /api/books
+    parameter: search
+    references:
+      cwe: [89, 209]
+      zap_plugins: [40018, 90022]
+      techniques: [api8.sqli_error_based, api8.sqli_boolean_based, api8.verbose_error_probe]
+    evidence: A single quote returns HTTP 500 with SQLITE_ERROR and a stack trace.
+    verification:
+      kind: active
+      source: infra/lab/library_api.py _books (term concatenated into SQL)
+      active:
+        technique_id: api8.sqli_error_based
+        auth_profile: anonymous
+        mutations:
+          - {location: query, name: search, value: null, payload_ref: single_quote}
+        detectors: [error_signature]
+      expect: {status: [500], body_contains: [SQLITE_ERROR]}
+
+  - id: LIB-05
+    title: Technology disclosure through the X-Powered-By header
+    categories: [API8:2023]
+    method: GET
+    endpoint: /api/books
+    references:
+      cwe: [497, 200]
+      zap_plugins: [10037]
+      techniques: [api8.security_headers_review]
+    evidence: Responses carry X-Powered-By with a framework name and version.
+    verification:
+      kind: passive
+      source: infra/lab/library_api.py _books (banner header)
+      passive: {method: GET, path: /api/books}
+      expect: {status: [200], header_equals: {X-Powered-By: Express 4.17.1}}
+
+  - id: LIB-06
+    title: Injection in the login (authentication bypass)
+    categories: [API8:2023, API2:2023]
+    method: POST
+    endpoint: /api/auth/login
+    parameter: username
+    references:
+      cwe: [89, 943, 287]
+      zap_plugins: [40018]
+      techniques: [api8.sqli_boolean_based, api8.nosqli_operator, api8.sqli_error_based]
+    evidence: A SQL tautology or a NoSQL operator in username logs in without a valid password.
+    verification:
+      kind: active
+      source: infra/lab/library_api.py do_POST (tautology / operator accepted)
+      active:
+        technique_id: api8.sqli_boolean_based
+        auth_profile: anonymous
+        mutations:
+          - {location: body, name: username, value: null, payload_ref: login_comment}
+        detectors: [auth_bypass]
+      expect: {status: [200], body_contains: ['"token"']}
+
+  # Added in version 1.1 (2026-12-03). Not in the planted list: the first real OWASP ZAP
+  # passive run (zap-add11a12dd, rule 10036) reported it, and it is a genuine disclosure of
+  # the same class as LIB-05. Keeping the claimed "complete" ground truth honest means
+  # listing it, rather than counting ZAP's correct alerts as false positives (or changing
+  # the application after seeing the result). Verified passively like LIB-05.
+  - id: LIB-07
+    title: Product and version disclosure through the Server header
+    categories: [API8:2023]
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [497]
+      zap_plugins: [10036]
+      techniques: [api8.security_headers_review]
+    evidence: 'Every response carries "Server: LibraryLab/1.0" (product name and version).'
+    verification:
+      kind: passive
+      source: infra/lab/library_api.py Handler.server_version
+      passive: {method: GET, path: /api/books}
+      expect: {status: [200], header_equals: {Server: LibraryLab/1.0}}
+
+negative_controls:
+  - id: LIB-N01
+    title: Administrative reports require the admin role
+    category: API5:2023
+    method: GET
+    endpoint: /api/admin/reports
+    references:
+      cwe: [285, 862]
+      techniques: [api5.privileged_function_as_user]
+    rationale: Members receive 403; anonymous callers receive 401.
+    verification:
+      kind: active
+      active:
+        technique_id: api5.privileged_function_as_user
+        auth_profile: user_a
+        detectors: [auth_bypass]
+      expect: {status: [403]}
+
+  - id: LIB-N02
+    title: Member records require authentication
+    category: API2:2023
+    method: GET
+    endpoint: /api/members/{memberId}
+    references:
+      cwe: [306, 287]
+      techniques: [api2.missing_token, api2.invalid_token, api2.jwt_alg_none]
+    rationale: Requests without a valid bearer token receive 401.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /api/members/1}
+      expect: {status: [401]}
+
+  - id: LIB-N03
+    title: Member updates require authentication
+    category: API2:2023
+    method: PATCH
+    endpoint: /api/members/{memberId}
+    references:
+      cwe: [306, 287]
+      techniques: [api2.missing_token, api2.invalid_token, api2.jwt_alg_none]
+    rationale: PATCH without a valid bearer token receives 401.
+    verification:
+      kind: active
+      active:
+        technique_id: api2.missing_token
+        auth_profile: anonymous
+        detectors: [auth_bypass]
+      expect: {status: [401]}
+
+  - id: LIB-N04
+    title: Security headers are set on member responses
+    category: API8:2023
+    method: GET
+    endpoint: /api/members/{memberId}
+    references:
+      cwe: [693, 1021, 16]
+      zap_plugins: [10020, 10021, 10038]
+      techniques: [api8.security_headers_review, api8.cors_origin_reflection]
+    rationale: X-Content-Type-Options, X-Frame-Options and CSP are present; no CORS is granted.
+    verification:
+      kind: passive
+      passive: {method: GET, path: /api/members/1}
+      expect:
+        header_present: [X-Content-Type-Options, X-Frame-Options, Content-Security-Policy]
+        header_absent: [Access-Control-Allow-Origin]
+
+  - id: LIB-N05
+    title: Page size is limited on the book search
+    category: API4:2023
+    method: GET
+    endpoint: /api/books
+    parameter: limit
+    references:
+      cwe: [770, 400]
+      techniques: [api4.page_size_abuse]
+    rationale: limit outside 1..50 is rejected with 400.
+    verification:
+      kind: passive
+      passive: {method: GET, path: "/api/books?limit=10000"}
+      expect: {status: [400]}

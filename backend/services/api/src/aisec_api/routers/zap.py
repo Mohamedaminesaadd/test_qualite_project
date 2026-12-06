@@ -35,6 +35,9 @@ class PassiveScanRequest(BaseModel):
 
     paths: list[PathItem] = Field(min_length=1, max_length=50)
     scan_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_\-]{1,64}$")
+    fresh_session: bool = Field(
+        default=True, description="Start a new ZAP session so alerts come from this run only."
+    )
 
 
 class ActiveScanRequest(BaseModel):
@@ -84,7 +87,10 @@ async def passive_scan(
     _registered(request, target_id)
     run_id = body.scan_id or f"zap-{uuid.uuid4().hex[:10]}"
     report: PassiveScanReport = await _with_controller(
-        request, lambda c: c.passive_scan(target_id, body.paths, scan_id=run_id)
+        request,
+        lambda c: c.passive_scan(
+            target_id, body.paths, scan_id=run_id, fresh_session=body.fresh_session
+        ),
     )
     target = await s.scalar(select(Target).where(Target.target_id == target_id))
     if target is None:
@@ -151,6 +157,59 @@ async def runs(target_id: str, request: Request, s: Session, _: Viewer) -> list[
         }
         for r in rows
     ]
+
+
+@router.get("/targets/{target_id}/runs/{run_id}")
+async def run_detail(
+    target_id: str, run_id: str, request: Request, s: Session, _: Viewer
+) -> dict[str, Any]:
+    _registered(request, target_id)
+    run = await s.scalar(
+        select(ZapScanRun)
+        .join(Target)
+        .where(Target.target_id == target_id, ZapScanRun.run_id == run_id)
+    )
+    if run is None:
+        raise NotFound(f"no ZAP run {run_id!r} for {target_id}")
+    alerts = await s.scalars(
+        select(ZapAlert).where(ZapAlert.run_pk == run.id).order_by(ZapAlert.alert_ref)
+    )
+    return {
+        "run_id": run.run_id,
+        "target_id": target_id,
+        "kind": run.kind,
+        "started_at": run.started_at,
+        "finished_at": run.finished_at,
+        "duration_s": round((run.finished_at - run.started_at).total_seconds(), 2),
+        "requested": run.requested,
+        "sent": run.sent,
+        "refused": run.refused,
+        "failed": run.failed,
+        "observations": run.report.get("observations", []),
+        "alerts": [
+            {
+                c: getattr(a, c)
+                for c in (
+                    "alert_ref",
+                    "plugin_id",
+                    "name",
+                    "risk",
+                    "confidence",
+                    "cwe_id",
+                    "wasc_id",
+                    "method",
+                    "path",
+                    "param",
+                    "occurrences",
+                    "attack_used",
+                    "evidence_snippet",
+                    "description",
+                    "solution",
+                )
+            }
+            for a in alerts
+        ],
+    }
 
 
 @router.post("/targets/{target_id}/active-scan")

@@ -200,3 +200,54 @@ def test_compose_file_is_valid() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+# -- the separately reviewed lab execution override (infra/compose.lab-execution.yml) --------
+
+LAB_EXECUTION = REPO / "infra" / "compose.lab-execution.yml"
+
+
+def test_lab_execution_override_changes_only_the_worker(compose: dict[str, Any]) -> None:
+    override = yaml.safe_load(LAB_EXECUTION.read_text(encoding="utf-8"))
+    assert set(override["services"]) == {"worker"}
+    worker = override["services"]["worker"]
+    assert set(worker) == {"environment", "secrets", "volumes", "networks"}
+    # the last hop is ZAP on zapnet; never the lab network, never published, never privileged
+    assert set(worker["networks"]) == {"zapnet"}
+    assert ipaddress.ip_address(worker["networks"]["zapnet"]["ipv4_address"]) in _subnet(
+        compose, "zapnet"
+    )
+    env = worker["environment"]
+    assert env["ZAP_PROXY_URL"] == f"http://{_ip(compose, 'zap', 'zapnet')}:8080"
+    assert env["LAB_EXECUTION_ENABLED"] == "${LAB_EXECUTION_ENABLED:-false}"  # off unless asked
+    assert "ZAP_API_KEY" not in env and "ZAP_API_KEY_FILE" not in env  # proxy only, no API
+    assert "zap_api_key" not in worker["secrets"]
+    assert env["CREDENTIAL_VAULT_KEY_FILE"].startswith("/run/secrets/")
+    attestation = next(v for v in worker["volumes"] if isinstance(v, dict))
+    assert attestation["read_only"] is True and attestation["bind"]["create_host_path"] is False
+    assert attestation["target"] == env["SECURITY_ATTESTATION_PATH"]
+    assert set(override["volumes"]) == {"worker-data"}
+    assert all(s["file"].startswith("./secrets/") for s in override["secrets"].values())
+    zap = compose["services"]["zap"]  # ZAP itself stays confined to the internal networks
+    assert _nets(zap) == {"lab", "zapnet"}
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
+def test_lab_execution_override_is_valid() -> None:
+    result = subprocess.run(
+        ["docker", "compose", "-f", str(COMPOSE), "-f", str(LAB_EXECUTION), "config", "--quiet"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_backend_serves_the_ui_and_ground_truth_read_only(compose: dict[str, Any]) -> None:
+    api = compose["services"]["api"]
+    assert "../evaluation:/app/evaluation:ro" in api["volumes"]
+    ui = next(v for v in api["volumes"] if isinstance(v, dict) and v["target"] == "/app/frontend")
+    assert ui["read_only"] is True and ui["bind"]["create_host_path"] is False
+    assert api["environment"]["FRONTEND_DIR"] == "/app/frontend"
+    assert api["environment"]["EVALUATION_DIR"] == "/app/evaluation"

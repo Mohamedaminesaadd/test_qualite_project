@@ -1,0 +1,154 @@
+{
+  "ground_truth_id": "library-lab-v1",
+  "ground_truth_sha256": "04a13a4a8a69f862c930f4504ba59b6cb98420fc22dfb480fbbadf17900465ab",
+  "started_at": "2026-12-03T05:49:09.432921Z",
+  "results": [
+    {
+      "unit_id": "LIB-01",
+      "content_sha256": "f909e5d163982c0737332f343bfd5d400be1aef75a5496d7cdb3f10c60e5f94b",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.433072Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-02",
+      "content_sha256": "4b869a5a12f3f957c77f35be6b32674bba53d4f206715b8a7fc27c1794eed516",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.433132Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-03",
+      "content_sha256": "2f56496916e9ba05c2691da1d6fbbd8bbfc251cd29ff3f3f2adafc2b7a586756",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.433162Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-04",
+      "content_sha256": "69d9ddf4f4a42adb0a3d8f016fd57c22e1480032cd505581928b57b5db9fc960",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.433187Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-05",
+      "content_sha256": "28f28607319b6acd67b14d25d6d5ee558375a479af60124146748d316e4b0bf7",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:09.681888Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://library.lab:8080/api/books",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "x-powered-by": "Express 4.17.1"
+        },
+        "body_excerpt": "[{\"id\": 1, \"title\": \"Dune\", \"author\": \"Frank Herbert\"}, {\"id\": 2, \"title\": \"Neuromancer\", \"author\": \"William Gibson\"}, {\"id\": 3, \"title\": \"The Left Hand of Darkness\", \"author\": \"Ursula K. Le Guin\"}, {\"id\": 4, \"title\": \"Foundation\", \"author\": \"Isaac Asimov\"}]",
+        "body_bytes": 258,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "LIB-06",
+      "content_sha256": "5038756b71b4af90b586752ebedd158ca7305dbd4a436747298cbba1a2f1d7ff",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.682102Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-N01",
+      "content_sha256": "a544b1e10df111d3a669c9d9df11abf6f12c72314ce8f35c22029ac1156b3a8a",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.682146Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-N02",
+      "content_sha256": "7c9285afa5660641f802708d090852e6cdde8e4c634c5a7d3596c2a99a2aee85",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:09.710354Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://library.lab:8080/api/members/1",
+        "status": 401,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body_excerpt": "{\"error\": \"authentication required\"}",
+        "body_bytes": 36,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "LIB-N03",
+      "content_sha256": "774b98705f00e7e32f1654b6e53a9761f0e0a2e4e08fd045477ad74a9a76306e",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:09.710489Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "LIB-N04",
+      "content_sha256": "64d804df466f2f75dbf92aad8c462b3ebf86b8d28a1fdd79ad401c73a54109a3",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:09.759382Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://library.lab:8080/api/members/1",
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+        },
+        "body_excerpt": "{\"error\": \"authentication required\"}",
+        "body_bytes": 36,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "LIB-N05",
+      "content_sha256": "8f96cd70194d8c83c46f685fc9477102d5de03cd483267a2ca1273ed2c1fe69f",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:09.774683Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://library.lab:8080/api/books?limit=10000",
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body_excerpt": "{\"error\": \"limit must be between 1 and 50\"}",
+        "body_bytes": 43,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    }
+  ]
+}

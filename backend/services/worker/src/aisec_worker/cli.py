@@ -219,11 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     one.add_argument("--output", help="also write the JSON result to this file")
 
-    from aisec_worker import cli_campaign, cli_security, cli_zap
+    from aisec_worker import cli_campaign, cli_eval, cli_security, cli_zap
 
     cli_campaign.add_parser(sub)
     cli_security.add_parser(sub)
     cli_zap.add_parser(sub)
+    cli_eval.add_parser(sub)
     return parser
 
 
@@ -373,6 +374,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             from aisec_worker import cli_zap
 
             return cli_zap.run(args, settings)
+        if args.command == "eval":
+            from aisec_worker import cli_eval
+
+            return cli_eval.run(args, settings)
         return cmd_demo(args, settings)
     except ConfigurationError as exc:
         configure_logging()

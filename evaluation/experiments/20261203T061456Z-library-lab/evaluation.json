@@ -1,0 +1,568 @@
+{
+  "available": true,
+  "distribution": {
+    "API1:2023": {
+      "ground_truth": 1,
+      "zap_detected": 0
+    },
+    "API3:2023": {
+      "ground_truth": 2,
+      "zap_detected": 0
+    },
+    "API8:2023": {
+      "ground_truth": 4,
+      "zap_detected": 2
+    }
+  },
+  "ground_truth": {
+    "completeness": "complete",
+    "id": "library-lab-v1",
+    "sha256": "88b45e02e52be4a501a1dad8c1b7f5c6cb55716041343545bc4302d4269c6739",
+    "units": [
+      {
+        "category": "API1:2023",
+        "checked_at": null,
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-01",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": "memberId",
+        "title": "Broken object level authorization on member records",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API3:2023",
+        "checked_at": null,
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-02",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": null,
+        "title": "Excessive data exposure of password hashes",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API3:2023",
+        "checked_at": null,
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-03",
+        "kind": "vulnerability",
+        "method": "PATCH",
+        "parameter": "role",
+        "title": "Mass assignment of the role property",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": null,
+        "endpoint": "/api/books",
+        "id": "LIB-04",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": "search",
+        "title": "SQL injection in the book search (error-based and boolean-based)",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:49:09.681888+00:00",
+        "endpoint": "/api/books",
+        "id": "LIB-05",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": null,
+        "title": "Technology disclosure through the X-Powered-By header",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": null,
+        "endpoint": "/api/auth/login",
+        "id": "LIB-06",
+        "kind": "vulnerability",
+        "method": "POST",
+        "parameter": "username",
+        "title": "Injection in the login (authentication bypass)",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:53:28.561181+00:00",
+        "endpoint": "*",
+        "id": "LIB-07",
+        "kind": "vulnerability",
+        "method": "*",
+        "parameter": null,
+        "title": "Product and version disclosure through the Server header",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API5:2023",
+        "checked_at": null,
+        "endpoint": "/api/admin/reports",
+        "id": "LIB-N01",
+        "kind": "negative_control",
+        "method": "GET",
+        "parameter": null,
+        "title": "Administrative reports require the admin role",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API2:2023",
+        "checked_at": "2026-12-03T05:49:09.710354+00:00",
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-N02",
+        "kind": "negative_control",
+        "method": "GET",
+        "parameter": null,
+        "title": "Member records require authentication",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API2:2023",
+        "checked_at": null,
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-N03",
+        "kind": "negative_control",
+        "method": "PATCH",
+        "parameter": null,
+        "title": "Member updates require authentication",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:49:09.759382+00:00",
+        "endpoint": "/api/members/{memberId}",
+        "id": "LIB-N04",
+        "kind": "negative_control",
+        "method": "GET",
+        "parameter": null,
+        "title": "Security headers are set on member responses",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API4:2023",
+        "checked_at": "2026-12-03T05:49:09.774683+00:00",
+        "endpoint": "/api/books",
+        "id": "LIB-N05",
+        "kind": "negative_control",
+        "method": "GET",
+        "parameter": "limit",
+        "title": "Page size is limited on the book search",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      }
+    ],
+    "version": "1.1"
+  },
+  "level": "endpoint",
+  "systems": {
+    "ai": {
+      "available": false,
+      "reason": "select a completed scan of this target"
+    },
+    "zap": {
+      "available": true,
+      "confusion": {
+        "duplicates": 2,
+        "excluded": 0,
+        "fn": 5,
+        "fn_untested": 3,
+        "fp": 0,
+        "tn": 1,
+        "tp": 2,
+        "untested_negatives": 4,
+        "unverified": 0
+      },
+      "coverage": {
+        "assumption": "ZAP passive coverage = observed endpoints x categories ['API3:2023', 'API8:2023'].",
+        "executed": 5,
+        "failed": [
+          "/internal/status"
+        ],
+        "not_executed": [],
+        "planned": 6,
+        "units": [
+          {
+            "category": "API3:2023",
+            "endpoint": "/api/admin/reports",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/api/books",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/api/members/{memberId}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/api/admin/reports",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/api/books",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/api/members/{memberId}",
+            "method": "GET",
+            "parameter": null
+          }
+        ]
+      },
+      "detections": [
+        {
+          "category": "API8:2023",
+          "check": "zap:10036",
+          "cwe": [
+            497
+          ],
+          "endpoint": "/api/admin/reports",
+          "evidence": [
+            "zap:ada600f34709"
+          ],
+          "label": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "TP",
+          "parameter": null,
+          "source_ids": [
+            "Z01"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "LIB-07",
+          "zap_plugins": [
+            10036
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10036",
+          "cwe": [
+            497
+          ],
+          "endpoint": "/api/books",
+          "evidence": [
+            "zap:ada600f34709"
+          ],
+          "label": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+          "method": "GET",
+          "occurrences": 3,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z02"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "LIB-07",
+          "zap_plugins": [
+            10036
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10037",
+          "cwe": [
+            497
+          ],
+          "endpoint": "/api/books",
+          "evidence": [
+            "zap:c6a10b539cf2"
+          ],
+          "label": "Server Leaks Information via \"X-Powered-By\" HTTP Response Header Field(s)",
+          "method": "GET",
+          "occurrences": 3,
+          "outcome": "TP",
+          "parameter": null,
+          "source_ids": [
+            "Z04"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "LIB-05",
+          "zap_plugins": [
+            10037
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10036",
+          "cwe": [
+            497
+          ],
+          "endpoint": "/api/members/{memberId}",
+          "evidence": [
+            "zap:ada600f34709"
+          ],
+          "label": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z03"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "LIB-07",
+          "zap_plugins": [
+            10036
+          ]
+        }
+      ],
+      "duration_s": 1.81,
+      "excluded": [],
+      "mode": "passive",
+      "per_category": {
+        "API1:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 1,
+          "fn_untested": 1,
+          "fp": 0,
+          "precision": null,
+          "recall": 0.0,
+          "recall_on_tested": null,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 0,
+          "unverified": 0
+        },
+        "API2:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 0,
+          "fn_untested": 0,
+          "fp": 0,
+          "precision": null,
+          "recall": null,
+          "recall_on_tested": null,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 2,
+          "unverified": 0
+        },
+        "API3:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 2,
+          "fn_untested": 1,
+          "fp": 0,
+          "precision": null,
+          "recall": 0.0,
+          "recall_on_tested": 0.0,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 0,
+          "unverified": 0
+        },
+        "API4:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 0,
+          "fn_untested": 0,
+          "fp": 0,
+          "precision": null,
+          "recall": null,
+          "recall_on_tested": null,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 1,
+          "unverified": 0
+        },
+        "API5:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 0,
+          "fn_untested": 0,
+          "fp": 0,
+          "precision": null,
+          "recall": null,
+          "recall_on_tested": null,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 1,
+          "unverified": 0
+        },
+        "API8:2023": {
+          "duplicates": 2,
+          "excluded": 0,
+          "f1": 0.6666666666666666,
+          "fn": 2,
+          "fn_untested": 1,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.5,
+          "recall_on_tested": 0.6666666666666666,
+          "specificity": 1.0,
+          "tn": 1,
+          "tp": 2,
+          "untested_negatives": 0,
+          "unverified": 0
+        }
+      },
+      "provenance": "lab",
+      "raw_alerts": 4,
+      "run_id": "zap-ce60a5a31b",
+      "scores": {
+        "f1": 0.4444444444444445,
+        "precision": 1.0,
+        "recall": 0.2857142857142857,
+        "recall_on_tested": 0.5,
+        "specificity": 1.0
+      },
+      "units": [
+        {
+          "category": "API1:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": false,
+          "unit_id": "LIB-01"
+        },
+        {
+          "category": "API3:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": true,
+          "unit_id": "LIB-02"
+        },
+        {
+          "category": "API3:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": false,
+          "unit_id": "LIB-03"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": true,
+          "unit_id": "LIB-04"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [
+            "API8:2023|GET|/api/books|None|zap:10037"
+          ],
+          "kind": "vulnerability",
+          "outcome": "TP",
+          "tested": true,
+          "unit_id": "LIB-05"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": false,
+          "unit_id": "LIB-06"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [
+            "API8:2023|GET|/api/admin/reports|None|zap:10036",
+            "API8:2023|GET|/api/books|None|zap:10036",
+            "API8:2023|GET|/api/members/{memberId}|None|zap:10036"
+          ],
+          "kind": "vulnerability",
+          "outcome": "TP",
+          "tested": true,
+          "unit_id": "LIB-07"
+        },
+        {
+          "category": "API5:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "untested",
+          "tested": false,
+          "unit_id": "LIB-N01"
+        },
+        {
+          "category": "API2:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "untested",
+          "tested": false,
+          "unit_id": "LIB-N02"
+        },
+        {
+          "category": "API2:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "untested",
+          "tested": false,
+          "unit_id": "LIB-N03"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "TN",
+          "tested": true,
+          "unit_id": "LIB-N04"
+        },
+        {
+          "category": "API4:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "untested",
+          "tested": false,
+          "unit_id": "LIB-N05"
+        }
+      ]
+    }
+  },
+  "target_id": "library-lab",
+  "verified_only": false
+}

@@ -27,6 +27,14 @@ def add_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-ar
     account.add_argument("--username", required=True, help="synthetic identity, e.g. aisec-user-a")
     account.add_argument("--object-id", required=True, help="id of an object this account owns")
     account.add_argument("--scheme", choices=["bearer", "basic", "header"], default="bearer")
+    imported = actions.add_parser(
+        "import-accounts",
+        help="import synthetic lab accounts from a JSON file (e.g. the library lab users secret)",
+    )
+    imported.add_argument("--file", type=Path, required=True, help="profile -> account mapping")
+    imported.add_argument(
+        "--replace", action="store_true", help="start an empty vault instead of adding to it"
+    )
 
 
 def _out(text: str = "") -> None:
@@ -148,6 +156,64 @@ def cmd_add_account(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def parse_accounts(document: object) -> list[object]:
+    """``{profile: {username, token|secret|password, member_id|object_id, scheme?}}``.
+
+    A bearer ``token`` is preferred over a ``password`` (the executor never logs in).
+    """
+    from aisec_worker.enforcement import SyntheticAccount
+
+    if not isinstance(document, dict) or not document:
+        raise ValueError("expected a JSON object mapping auth profiles to accounts")
+    accounts = []
+    for profile, raw in sorted(document.items()):
+        if not isinstance(raw, dict):
+            raise ValueError(f"{profile}: expected an object")
+        secret = raw.get("token") or raw.get("secret") or raw.get("password")
+        object_id = raw.get("object_id", raw.get("member_id"))
+        if not secret or object_id is None or not raw.get("username"):
+            raise ValueError(f"{profile}: username, token (or secret) and member_id are required")
+        accounts.append(
+            SyntheticAccount(
+                profile=profile,
+                username=str(raw["username"]),
+                secret=str(secret),  # type: ignore[arg-type]
+                object_id=str(object_id),
+                scheme=raw.get("scheme", "bearer"),
+            )
+        )
+    return accounts
+
+
+def cmd_import_accounts(args: argparse.Namespace, settings: Settings) -> int:
+    from aisec_worker.enforcement import CredentialPolicyError, CredentialVault
+
+    key = settings.vault_key()
+    if key is None:
+        _out("CREDENTIAL_VAULT_KEY (or CREDENTIAL_VAULT_KEY_FILE) is not configured")
+        return 2
+    path = settings.credential_vault_path
+    try:
+        accounts = parse_accounts(json.loads(args.file.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:  # pydantic errors are ValueErrors
+        _out(f"cannot import {args.file}: {str(exc).splitlines()[0]}")
+        return 2
+    vault = (
+        CredentialVault.load(path, key) if path.is_file() and not args.replace
+        else CredentialVault(key)
+    )  # fmt: skip
+    try:
+        for account in accounts:
+            vault.add(account)  # type: ignore[arg-type]
+    except CredentialPolicyError as exc:  # e.g. a profile already in the vault
+        _out(f"nothing imported: {exc} (use --replace to start a new vault)")
+        return 2
+    vault.save(path)
+    _out(f"imported {len(accounts)} account(s) into {path} (encrypted; profiles: "
+         f"{', '.join(vault.profiles)})")  # fmt: skip
+    return 0
+
+
 def run(args: argparse.Namespace, settings: Settings) -> int:
     command = args.security_command
     if command == "selftest":
@@ -158,6 +224,8 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         return cmd_verify_audit(args, settings)
     if command == "add-account":
         return cmd_add_account(args, settings)
+    if command == "import-accounts":
+        return cmd_import_accounts(args, settings)
     from aisec_worker.enforcement import CredentialVault
 
     _out(CredentialVault.generate_key())

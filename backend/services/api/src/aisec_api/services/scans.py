@@ -247,6 +247,7 @@ async def cancel(session: AsyncSession, scan_id: str, *, actor: Principal) -> Se
         job.status, job.finished_at = JobStatus.CANCELLED, _now()
     if scan.status in (ScanStatus.PENDING, ScanStatus.WAITING_FOR_APPROVAL):
         scan.status, scan.finished_at, scan.error_code = ScanStatus.CANCELLED, _now(), "cancelled"
+        scan.phase = "cancelled"
     # RUNNING: the worker stops before the next agent runs and marks it CANCELLED.
     await session.flush()
     return scan

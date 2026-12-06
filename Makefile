@@ -8,7 +8,7 @@ WORKER  := backend/services/worker
 BASE    ?=
 NUM_CTX ?=
 
-.PHONY: help install lint format test test-integration health health-deep agents provision-model demo demo-json campaign-plan campaign-demo test-security security-selftest security-status compose-check test-api api-token lab-secrets lab-up lab-ps lab-verify lab-down zap-demo clean
+.PHONY: help install lint format test test-integration health health-deep agents provision-model demo demo-json campaign-plan campaign-demo test-security security-selftest security-status compose-check test-api api-token lab-secrets lab-up lab-ps lab-verify lab-down zap-demo frontend-install frontend frontend-dev lab-exec-up lab-exec-accounts lab-exec-down verify-gt validate experiment experiment-recompute clean
 
 help:
 	@echo "install            create $(VENV) and install aisec-worker[dev]"
@@ -32,6 +32,16 @@ help:
 	@echo "lab-ps             service state and health"
 	@echo "lab-verify         prove on the running lab that nothing escapes it"
 	@echo "zap-demo           passive-scan demonstration on Juice Shop through ZAP"
+	@echo "frontend-install   npm ci in frontend/ (pinned, no install scripts)"
+	@echo "frontend           type-check and build the UI into frontend/dist (served by the API)"
+	@echo "frontend-dev       Vite dev server on 127.0.0.1:5173 (proxies /api to the lab portal)"
+	@echo "lab-exec-up        worker with the reviewed lab-execution override (LAB_EXECUTION_ENABLED=true opens it)"
+	@echo "lab-exec-accounts  import the library lab's synthetic accounts into the worker's vault"
+	@echo "lab-exec-down      back to the default worker (no route to the lab)"
+	@echo "verify-gt          GT=library-lab|juice-shop: passive ground-truth checks through ZAP"
+	@echo "validate           final validation of the running system (writes out/validation/)"
+	@echo "experiment         TARGET=library-lab [SCAN=scan-id] [ZAP_RUN=run-id]: record raw results + metrics"
+	@echo "experiment-recompute DIR=evaluation/experiments/<id>: recompute offline, compare"
 
 $(VENV)/bin/python:
 	$(PYTHON) -m venv $(VENV)
@@ -39,8 +49,7 @@ $(VENV)/bin/python:
 
 install: $(VENV)/bin/python
 	$(BIN)/pip install -e "$(WORKER)[dev]"
-	$(BIN)/pip install --no-deps -e backend/services/api
-	$(BIN)/pip install "fastapi>=0.115,<1" "uvicorn>=0.30,<1" "psycopg[binary]>=3.2,<4"
+	$(BIN)/pip install -e "backend/services/api[dev]"
 
 lint:
 	cd $(WORKER) && $(BIN)/ruff check src tests && $(BIN)/ruff format --check src tests
@@ -103,7 +112,7 @@ api-token:
 lab-secrets:
 	infra/scripts/init-secrets.sh
 
-lab-up: lab-secrets
+lab-up: lab-secrets frontend
 	$(LAB) up -d --build --wait
 
 lab-ps:
@@ -117,6 +126,45 @@ lab-down:
 
 zap-demo:
 	cd $(WORKER) && $(ZAP_ENV) $(BIN)/aisec-worker zap demo --target juice-shop
+
+frontend-install:
+	cd frontend && npm ci --no-fund
+
+frontend/node_modules:
+	cd frontend && npm ci --no-fund
+
+frontend: frontend/node_modules
+	cd frontend && npm run build
+
+frontend-dev: frontend/node_modules
+	cd frontend && npm run dev
+
+LAB_EXEC := docker compose -f infra/compose.yml -f infra/compose.lab-execution.yml
+
+lab-exec-up: lab-secrets
+	@test -f $(WORKER)/out/security/selftest-attestation.json || (echo "run 'make security-selftest' first"; exit 2)
+	LAB_EXECUTION_ENABLED=$${LAB_EXECUTION_ENABLED:-false} $(LAB_EXEC) up -d --build --wait worker
+
+lab-exec-accounts:
+	$(LAB_EXEC) exec worker aisec-worker security import-accounts --file /run/secrets/library_lab_users
+
+lab-exec-down:
+	$(LAB) up -d --wait --force-recreate worker
+
+verify-gt:
+	@test -n "$(GT)" || (echo "usage: make verify-gt GT=library-lab|juice-shop"; exit 2)
+	cd $(WORKER) && $(ZAP_ENV) $(BIN)/aisec-worker eval verify-gt --ground-truth $(abspath evaluation/ground-truth/$(GT).yaml)
+
+validate:
+	$(BIN)/python infra/scripts/validate_system.py
+
+experiment:
+	@test -n "$(TARGET)" || (echo "usage: make experiment TARGET=library-lab|juice-shop [SCAN=scan-id] [ZAP_RUN=run-id]"; exit 2)
+	$(BIN)/python infra/scripts/experiment.py record --target $(TARGET) $(if $(SCAN),--scan-id $(SCAN)) $(if $(ZAP_RUN),--zap-run-id $(ZAP_RUN))
+
+experiment-recompute:
+	@test -n "$(DIR)" || (echo "usage: make experiment-recompute DIR=evaluation/experiments/<id>"; exit 2)
+	$(BIN)/python infra/scripts/experiment.py recompute $(DIR)
 
 clean:
 	find backend -name __pycache__ -type d -prune -exec rm -rf {} +

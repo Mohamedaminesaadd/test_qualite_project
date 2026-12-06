@@ -118,3 +118,35 @@ def test_destructive_literal_payload_is_rejected(make_runner, catalogue, llm) ->
 def test_input_without_techniques_is_invalid(make_runner, catalogue) -> None:
     with pytest.raises(AgentInputError):
         make_runner([]).run(TEST_DESIGNER, _input(catalogue).model_dump() | {"techniques": []})
+
+
+def test_valid_combinations_are_computed_per_endpoint_method(catalogue) -> None:
+    # Regression (real scan): the model applied GET-only techniques to a PATCH endpoint and
+    # failed the guardrail on every retry. Code now lists the valid combinations.
+    from aisec_worker.agents.test_designer import applicable_techniques
+
+    data = _input(catalogue)
+    rows = applicable_techniques(data)
+    methods = {e.ref: e.method for e in data.endpoints}
+    by_id = {t.id: t for t in data.techniques}
+    assert rows and {r["endpoint_ref"] for r in rows} <= set(methods)
+    for row in rows:
+        assert row["method"] == methods[row["endpoint_ref"]]
+        for tid in row["technique_ids"]:
+            assert by_id[tid].category.value == row["category"]
+            assert row["method"] in by_id[tid].methods
+    every = {
+        (r["endpoint_ref"], r["category"], t.id)
+        for r in rows
+        for t in data.techniques
+        if t.category.value == r["category"] and r["method"] in t.methods
+    }
+    listed = {(r["endpoint_ref"], r["category"], t) for r in rows for t in r["technique_ids"]}
+    assert every == listed
+
+
+def test_valid_combinations_reach_the_prompt(make_runner, catalogue, llm) -> None:
+    runner = make_runner([_answer(*shop_tests())])
+    design_tests(runner, catalogue, _input(catalogue))
+    assert '"technique_ids":' in llm.prompts[0]
+    assert "If technique_ids is empty, design no" in llm.prompts[0]

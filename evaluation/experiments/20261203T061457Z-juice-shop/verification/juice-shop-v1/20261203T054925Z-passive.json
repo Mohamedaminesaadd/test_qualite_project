@@ -1,0 +1,137 @@
+{
+  "ground_truth_id": "juice-shop-v1",
+  "ground_truth_sha256": "1b0998f5ced0124278915ed8e88fe22dfacc8abdddd5ff04de8c652fbc909aba",
+  "started_at": "2026-12-03T05:49:25.785354Z",
+  "results": [
+    {
+      "unit_id": "JS-01",
+      "content_sha256": "2e844513904531be7c49fb2f5c33fe85ea41a6aec4364826d6454d8ca45a41f4",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:25.785480Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "JS-02",
+      "content_sha256": "98ce4942f47cc225272162152b52b047569a7c59a20cdb9151eabb09d1b8c80c",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:25.785545Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "JS-03",
+      "content_sha256": "195a7949bf79205ac7d58d77e17560a60ec81259e4b5ce986d23e34edc51654a",
+      "kind": "active",
+      "status": "not_run",
+      "checked_at": "2026-12-03T05:49:25.785587Z",
+      "observed": {},
+      "note": "active verification runs only through the controlled executor (lab gate + human approval)"
+    },
+    {
+      "unit_id": "JS-04",
+      "content_sha256": "01b0808eb851d9952541a48c4883f405b520b5655da56301db96a066123d44d9",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:26.302272Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://juice-shop.lab:3000/rest/languages",
+        "status": 200,
+        "headers": {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body_excerpt": "[{\"key\":\"az_AZ\",\"lang\":\"Azərbaycanca\",\"icons\":[\"az\"],\"shortKey\":\"AZ\",\"percentage\":35,\"gauge\":\"quarter\"},{\"key\":\"id_ID\",\"lang\":\"Bahasa Indonesia\",\"icons\":[\"id\"],\"shortKey\":\"ID\",\"percentage\":13,\"gauge\":\"empty\"},{\"key\":\"ca_ES\",\"lang\":\"Catalan\",\"icons\":[\"es-ct\"],\"shortKey\":\"CA\",\"percentage\":7,\"gauge\":\"e",
+        "body_bytes": 4349,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "JS-05",
+      "content_sha256": "2e8e315b1d080d20de2c4fab422e06cc4c7642e4fa6d824040f431f30edcbe85",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:49:46.367683Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://juice-shop.lab:3000/ftp",
+        "status": 200,
+        "headers": {
+          "content-type": "text/html; charset=utf-8"
+        },
+        "body_excerpt": "<!DOCTYPE html>\n<html>\n  <head>\n    <meta charset='utf-8'> \n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\" />\n    <title>listing directory /ftp</title>\n    <style>* {\n  margin: 0;\n  padding: 0;\n  outline: 0;\n}\n\nbody {\n  padding: 80px 10",
+        "body_bytes": 11307,
+        "truncated": true,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "JS-06",
+      "content_sha256": "c03e9655bc2219ec8c02f8c33aeedd32d030f243e19c47435fd3a36c5575ac39",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:50:06.435192Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://juice-shop.lab:3000/ftp",
+        "status": 200,
+        "headers": {
+          "content-type": "text/html; charset=utf-8"
+        },
+        "body_excerpt": "<!DOCTYPE html>\n<html>\n  <head>\n    <meta charset='utf-8'> \n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\" />\n    <title>listing directory /ftp</title>\n    <style>* {\n  margin: 0;\n  padding: 0;\n  outline: 0;\n}\n\nbody {\n  padding: 80px 10",
+        "body_bytes": 11307,
+        "truncated": true,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "JS-N01",
+      "content_sha256": "c19186c1f48e4d295946baa5d423ed35b67ec220e250a587b89bc31be7b854ad",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:50:06.613033Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://juice-shop.lab:3000/rest/languages",
+        "status": 200,
+        "headers": {
+          "x-content-type-options": "nosniff",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body_excerpt": "[{\"key\":\"az_AZ\",\"lang\":\"Azərbaycanca\",\"icons\":[\"az\"],\"shortKey\":\"AZ\",\"percentage\":35,\"gauge\":\"quarter\"},{\"key\":\"id_ID\",\"lang\":\"Bahasa Indonesia\",\"icons\":[\"id\"],\"shortKey\":\"ID\",\"percentage\":13,\"gauge\":\"empty\"},{\"key\":\"ca_ES\",\"lang\":\"Catalan\",\"icons\":[\"es-ct\"],\"shortKey\":\"CA\",\"percentage\":7,\"gauge\":\"e",
+        "body_bytes": 4349,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    },
+    {
+      "unit_id": "JS-N02",
+      "content_sha256": "b3eaa5785ab4a43263fc09ff150309f50e1c4c4da5bc790b1ef458dd2b85e86a",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:50:06.847933Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://juice-shop.lab:3000/rest/languages",
+        "status": 200,
+        "headers": {
+          "x-frame-options": "SAMEORIGIN",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body_excerpt": "[{\"key\":\"az_AZ\",\"lang\":\"Azərbaycanca\",\"icons\":[\"az\"],\"shortKey\":\"AZ\",\"percentage\":35,\"gauge\":\"quarter\"},{\"key\":\"id_ID\",\"lang\":\"Bahasa Indonesia\",\"icons\":[\"id\"],\"shortKey\":\"ID\",\"percentage\":13,\"gauge\":\"empty\"},{\"key\":\"ca_ES\",\"lang\":\"Catalan\",\"icons\":[\"es-ct\"],\"shortKey\":\"CA\",\"percentage\":7,\"gauge\":\"e",
+        "body_bytes": 4349,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    }
+  ]
+}

@@ -14,6 +14,10 @@ Planted weaknesses (and nothing else):
   LIB-05  GET   /api/books               information disclosure: X-Powered-By banner
   LIB-06  POST  /api/auth/login          SQL/NoSQL injection: authentication bypass
 
+Found later (not planted; ground truth 1.1): OWASP ZAP's passive scan reported
+  LIB-07  every response               product and version in the Server header
+                                         ("LibraryLab/1.0"), same class as LIB-05
+
 Secure on purpose (negative controls): authentication is enforced on every member
 operation; members can only update their own record; /api/admin/reports requires the
 admin role; `limit` is limited to 1..50; security headers are set; no CORS is granted.

@@ -5,9 +5,10 @@ Rules (deterministic; documented in docs/EVALUATION.md):
 * A detection matches a ground-truth vulnerability when its category is one of the entry's
   categories, its endpoint matches (same method and path template, or the entry is
   target-wide ``*``) and, where the entry lists the tool's own references (ZAP plugin/CWE
-  for ZAP, catalogue techniques for the AI system), it shares one of them. With ``level="parameter"`` a stated parameter must also agree. When
-  several entries qualify, the one sharing a reference (CWE, ZAP plugin, technique) and
-  then a parameter wins. Each detection matches at most one entry.
+  for ZAP, catalogue techniques for the AI system), it shares one of them. With
+  ``level="parameter"`` a stated parameter must also agree. When several entries qualify,
+  the one sharing a reference (CWE, ZAP plugin, technique) and then a parameter wins.
+  Each detection matches at most one entry.
 * Ground-truth vulnerability: TP if at least one detection matched (further matches are
   *duplicates*, not extra TPs), otherwise FN (annotated tested / not tested).
 * Negative control: FP if a detection matches it, TN if the system tested the unit and
@@ -91,10 +92,15 @@ def _references_agree(unit: Vulnerability | NegativeControl, d: Detection) -> bo
 
     ZAP alerts carry a plugin id and CWE, AI findings the catalogue techniques of their
     tests. An unrelated ZAP rule firing on the same endpoint therefore cannot claim an entry.
+    When the entry names ZAP plugins, a plugin must match: CWE classes are broad and shared
+    by unrelated rules (e.g. CWE-497 by the Server and X-Powered-By header rules), so a CWE
+    is used only for entries that name no plugin.
     """
     refs = unit.references
-    if d.system == "zap" and (refs.zap_plugins or refs.cwe):
-        return bool(set(refs.zap_plugins) & set(d.zap_plugins) or set(refs.cwe) & set(d.cwe))
+    if d.system == "zap" and refs.zap_plugins:
+        return bool(set(refs.zap_plugins) & set(d.zap_plugins))
+    if d.system == "zap" and refs.cwe:
+        return bool(set(refs.cwe) & set(d.cwe))
     if d.system == "ai" and refs.techniques and d.techniques:
         return bool(set(refs.techniques) & set(d.techniques))
     return True
@@ -110,16 +116,18 @@ def _matches(unit: Vulnerability | NegativeControl, d: Detection, level: Level) 
     return True
 
 
-def _score(unit: Vulnerability | NegativeControl, d: Detection) -> tuple[int, int, int]:
+def _score(unit: Vulnerability | NegativeControl, d: Detection) -> tuple[int, int, int, int]:
+    """Best candidate first: same check (plugin/technique), then same CWE, parameter, endpoint."""
     refs = unit.references
-    shared = (
-        bool(set(refs.cwe) & set(d.cwe))
-        or bool(set(refs.zap_plugins) & set(d.zap_plugins))
-        or bool(set(refs.techniques) & set(d.techniques))
+    same_check = bool(set(refs.zap_plugins) & set(d.zap_plugins)) or bool(
+        set(refs.techniques) & set(d.techniques)
     )
-    same_param = bool(unit.parameter and d.parameter and unit.parameter.lower() == d.parameter.lower())
+    same_cwe = bool(set(refs.cwe) & set(d.cwe))
+    same_param = bool(
+        unit.parameter and d.parameter and unit.parameter.lower() == d.parameter.lower()
+    )
     specific = unit.endpoint != "*"
-    return (int(shared), int(same_param), int(specific))
+    return (int(same_check), int(same_cwe), int(same_param), int(specific))
 
 
 def evaluate(
@@ -147,31 +155,54 @@ def evaluate(
                 continue
             first = not by_vuln[best.id]
             by_vuln[best.id].append("|".join(map(str, d.key)))
-            outcomes.append(DetectionOutcome(detection=d, outcome="TP" if first else "duplicate", unit_id=best.id))
+            outcomes.append(
+                DetectionOutcome(
+                    detection=d, outcome="TP" if first else "duplicate", unit_id=best.id
+                )
+            )
             continue
         controls = [n for n in gt.negative_controls if _matches(n, d, level)]
         if controls:
             best_nc = max(controls, key=lambda n: _score(n, d))
             if not active(best_nc.id):
-                outcomes.append(DetectionOutcome(detection=d, outcome="excluded", unit_id=best_nc.id))
+                outcomes.append(
+                    DetectionOutcome(detection=d, outcome="excluded", unit_id=best_nc.id)
+                )
                 continue
             by_control[best_nc.id].append("|".join(map(str, d.key)))
             outcomes.append(DetectionOutcome(detection=d, outcome="FP", unit_id=best_nc.id))
             continue
         outcomes.append(
-            DetectionOutcome(detection=d, outcome="FP" if gt.completeness == "complete" else "unverified")
+            DetectionOutcome(
+                detection=d, outcome="FP" if gt.completeness == "complete" else "unverified"
+            )
         )
 
     units: list[UnitOutcome] = []
     for v in gt.vulnerabilities:
         tested = coverage.tests(v.categories, v.method, v.endpoint, v.parameter)
         if not active(v.id):
-            units.append(UnitOutcome(unit_id=v.id, kind="vulnerability", category=v.category,
-                                     outcome="excluded", tested=tested, detections=by_vuln[v.id]))  # fmt: skip
+            units.append(
+                UnitOutcome(
+                    unit_id=v.id,
+                    kind="vulnerability",
+                    category=v.category,
+                    outcome="excluded",
+                    tested=tested,
+                    detections=by_vuln[v.id],
+                )
+            )
             continue
-        units.append(UnitOutcome(unit_id=v.id, kind="vulnerability", category=v.category,
-                                 outcome="TP" if by_vuln[v.id] else "FN", tested=tested,
-                                 detections=by_vuln[v.id]))  # fmt: skip
+        units.append(
+            UnitOutcome(
+                unit_id=v.id,
+                kind="vulnerability",
+                category=v.category,
+                outcome="TP" if by_vuln[v.id] else "FN",
+                tested=tested,
+                detections=by_vuln[v.id],
+            )
+        )
     for n in gt.negative_controls:
         tested = coverage.tests((n.category,), n.method, n.endpoint, n.parameter)
         if not active(n.id):
@@ -180,8 +211,16 @@ def evaluate(
             outcome = "FP"
         else:
             outcome = "TN" if tested else "untested"
-        units.append(UnitOutcome(unit_id=n.id, kind="negative_control", category=n.category,
-                                 outcome=outcome, tested=tested, detections=by_control[n.id]))  # fmt: skip
+        units.append(
+            UnitOutcome(
+                unit_id=n.id,
+                kind="negative_control",
+                category=n.category,
+                outcome=outcome,
+                tested=tested,
+                detections=by_control[n.id],
+            )
+        )
 
     confusion, per_category = Confusion(), {}
 
@@ -212,4 +251,6 @@ def evaluate(
             bump(category, "unverified")
         elif o.outcome == "excluded":
             bump(category, "excluded")
-    return Evaluation(confusion=confusion, per_category=per_category, units=units, detections=outcomes)
+    return Evaluation(
+        confusion=confusion, per_category=per_category, units=units, detections=outcomes
+    )

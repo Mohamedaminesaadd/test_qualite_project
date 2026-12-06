@@ -41,6 +41,7 @@ class FakeZap:
     proxied: list[httpx.Request] = field(default_factory=list)
     filter_by_baseurl: bool = True
     down: bool = False
+    sessions: int = 0
     _next_id: int = 2
 
     # -- API ---------------------------------------------------------------------------------
@@ -69,6 +70,11 @@ class FakeZap:
 
     def _core_action_setMode(self, p: dict) -> dict:  # type: ignore[type-arg]
         self.mode = p["mode"]
+        return {"Result": "OK"}
+
+    def _core_action_newSession(self, p: dict) -> dict:  # type: ignore[type-arg]
+        self.contexts = {"Default Context": {"id": "1", "in": [], "ex": [], "scope": True}}
+        self.alerts_store, self.sessions = [], self.sessions + 1
         return {"Result": "OK"}
 
     def _context_view_contextList(self, p: dict) -> dict:  # type: ignore[type-arg]

@@ -48,13 +48,20 @@ class Coverage(BaseModel):
     not_executed: list[str] = Field(default_factory=list, description="Planned, never executed.")
     assumption: str = ""
 
-    def tests(self, category_options: Iterable[str], method: str, endpoint: str,
-              parameter: str | None = None) -> bool:  # fmt: skip
+    def tests(
+        self,
+        category_options: Iterable[str],
+        method: str,
+        endpoint: str,
+        parameter: str | None = None,
+    ) -> bool:
         categories = set(category_options)
         for unit in self.units:
             if unit.category not in categories:
                 continue
-            if endpoint != "*" and (unit.endpoint != endpoint or (method != "*" and unit.method != method)):
+            if endpoint != "*" and (
+                unit.endpoint != endpoint or (method != "*" and unit.method != method)
+            ):
                 continue
             if parameter and unit.parameter and unit.parameter.lower() != parameter.lower():
                 continue
@@ -80,10 +87,18 @@ def ai_coverage(export: Mapping[str, Any]) -> Coverage:
         ep = endpoints.get(s["endpoint_ref"])
         if ep is None:
             continue
-        params = [m["name"] for m in s.get("mutations", []) if m.get("location") != "header"] or [None]
+        params = [m["name"] for m in s.get("mutations", []) if m.get("location") != "header"] or [
+            None
+        ]
         for param in params:
-            units.add(TestedUnit(category=s["category"], method=ep["method"], endpoint=ep["path"],
-                                 parameter=param))  # fmt: skip
+            units.add(
+                TestedUnit(
+                    category=s["category"],
+                    method=ep["method"],
+                    endpoint=ep["path"],
+                    parameter=param,
+                )
+            )
     return Coverage(
         units=sorted(units, key=lambda u: (u.category, u.endpoint, u.method, u.parameter or "")),
         planned=sum(1 for s in scenarios if s.get("executable")),
@@ -94,7 +109,9 @@ def ai_coverage(export: Mapping[str, Any]) -> Coverage:
     )
 
 
-def zap_coverage(run: Mapping[str, Any], *, operations: Iterable[tuple[str, str]], mode: str) -> Coverage:
+def zap_coverage(
+    run: Mapping[str, Any], *, operations: Iterable[tuple[str, str]], mode: str
+) -> Coverage:
     resolve = endpoint_resolver(operations)
     categories = ZAP_CAPABILITIES[mode]
     units = set()
@@ -104,7 +121,9 @@ def zap_coverage(run: Mapping[str, Any], *, operations: Iterable[tuple[str, str]
         endpoint = resolve("GET", path)
         for category in categories:
             units.add(TestedUnit(category=category, method="GET", endpoint=endpoint))
-    failed = [o["item"] for o in run.get("observations", []) if o.get("outcome") in ("failed", "refused")]
+    failed = [
+        o["item"] for o in run.get("observations", []) if o.get("outcome") in ("failed", "refused")
+    ]
     return Coverage(
         units=sorted(units, key=lambda u: (u.category, u.endpoint)),
         planned=len(run.get("observations", [])),

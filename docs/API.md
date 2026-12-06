@@ -5,7 +5,8 @@
 | **Code** | `backend/services/api/src/aisec_api/` |
 | **Migrations** | `backend/services/api/migrations/` (Alembic), `alembic.ini` |
 | **Worker** | `aisec_api/engine/` (`worker.py`, `runner.py`, `store.py`, `campaign.py`) |
-| **Tests** | `backend/services/api/tests/`: 50 integration tests on real PostgreSQL |
+| **Tests** | `backend/services/api/tests/`: 70 tests (integration tests on real PostgreSQL) |
+| **User interface** | `frontend/` (React, TypeScript, Vite, Tailwind), built into `frontend/dist` and served by the API at `/` |
 | **Base URL in the lab** | `http://127.0.0.1:8088` (through the localhost portal) |
 
 ## 1. How a scan runs without blocking requests
@@ -35,7 +36,8 @@ sequenceDiagram
 
 - **The API never runs CrewAI.** Its image does not even contain it, which the build checks. Requests only read and write the database. Endpoints are `async` and use SQLAlchemy's async engine. Blocking work, such as OpenAPI parsing and ZAP calls, runs in a thread pool.
 - **The scan worker** (`aisec-scan-worker`, Docker service `worker`) claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`, so several workers can run safely. It executes the existing CrewAI Flows and records every status change.
-  - It sends a heartbeat on each agent run; a job whose worker died is failed (`worker_lost`) when any worker starts.
+  - It sends a heartbeat on each agent run. When any worker starts, a job whose worker died (crash, host reboot) is failed with `worker_lost`, and the agent runs that were in flight are closed with the same code, so nothing stays `RUNNING`. This was exercised on the real deployment after a host reboot.
+  - The container health check (`python -m aisec_api.healthcheck`) only checks that the database answers. It deliberately does not import CrewAI, whose cold import alone can exceed the check's timeout.
   - For development and tests, `SCAN_WORKER=embedded` runs the same worker as a thread inside the API process.
 - **Cancellation** sets a flag. The worker checks it before every agent run and stops the workflow (`ScanCancelled` is deliberately not retried, tolerated or turned into a fallback).
 
@@ -71,8 +73,17 @@ All `/api/v1` endpoints require `Authorization: Bearer <token>`. Every response 
 | `POST /api/v1/scans/{scan_id}/approval` | approver | approve or reject exactly the plan (`plan_sha256`); not by the scan's creator |
 | `POST /api/v1/scans/{scan_id}/cancel` | analyst (creator) or admin | cancel |
 | `GET /api/v1/reports/{scan_id}` | viewer | report (JSON or `?format=markdown`) plus the ZAP comparison |
+| `GET /api/v1/reports/{scan_id}/document`, `GET /api/v1/reports/{scan_id}/pdf` | viewer | the eight-section security report as JSON or PDF (export audited; SIMULATED banner on simulated scans) |
+| `GET /api/v1/me` | viewer | the caller's username, role and permissions (the UI hides actions the server would refuse) |
+| `GET /api/v1/agents` | viewer | the seven agents: key, title, role, goal, step |
+| `GET /api/v1/dashboard` | viewer | counts by scan status, findings by severity (lab and simulated apart), agent executions, ZAP runs |
+| `GET /api/v1/scans/{scan_id}/workflow` | viewer | per-agent status, current task, start time, duration, LLM calls, output summary (all batches), errors; deterministic steps; approval state |
+| `GET /api/v1/scans/{scan_id}/analysis`, `GET /api/v1/scans/{scan_id}/export` | viewer | risk analysis per category; full raw export (endpoints, risks, scenarios, results, findings, agent metrics) |
+| `GET /api/v1/specifications/{spec_id}` | viewer | an imported specification's endpoints and parameters (API Discovery) |
+| `GET /api/v1/evaluation/targets/{target_id}` | viewer | AI vs ZAP against the ground truth: confusion matrices, precision/recall/F1, distribution, durations (`scan_id`, `zap_run_id`, `level`, `verified_only`); docs/EVALUATION.md |
+| `GET /api/v1/evaluation/ground-truth/{target_id}` | viewer | ground-truth units with their verification state |
 | `GET /api/v1/audit-logs`, `GET /api/v1/audit-logs/verify` | admin | audit trail and chain verification |
-| `GET /api/v1/zap/…`, `POST /api/v1/zap/targets/{id}/passive-scan` | viewer / analyst | ZAP restricted to registered targets (docs/LAB.md) |
+| `GET /api/v1/zap/…` (health, status, alerts, runs, run detail), `POST /api/v1/zap/targets/{id}/passive-scan` | viewer / analyst | ZAP restricted to registered targets; runs and alerts persisted (docs/LAB.md) |
 | `POST /api/v1/zap/targets/{id}/active-scan` | admin | refused unless the reviewed configuration is pinned |
 
 The approval and cancel endpoints are additions to the requested list. The workflow requires a human decision before execution (`WAITING_FOR_APPROVAL`), and scans need a way to stop.
@@ -114,7 +125,7 @@ docker compose -f infra/compose.yml exec api aisec-api-admin verify-audit
 **Planning (steps 1–5) works for every target.** Execution (steps 6–8) works as follows:
 
 - **`simulated`** (the mock-library demo): in-memory execution and mock-lab evidence. Nothing is sent anywhere.
-- **`lab`**: the execution gateway is not deployed yet. After approval the scan therefore fails with `LAB-DISABLED` while the lab gate is closed, or with `LAB-NO-GATEWAY` once it is open. Real lab traffic will go only through the gateway (docs/SECURITY.md).
+- **`lab`**: after approval, the worker builds the controlled executor lazily (`aisec_worker.execution.lab_builder`). The order is: lab gate (enabled + current self-test attestation), then the registered target, then ScopeValidator, request policy (the imported surface), PayloadPolicy, rate limiter and the encrypted vault. Every request leaves **only through the ZAP proxy** (`ZAP_PROXY_URL`). With the default compose file the gate is closed and the worker has no route to the lab, so the scan fails with `LAB-DISABLED`. With the reviewed override `infra/compose.lab-execution.yml` (`make lab-exec-up`, docs/INSTALL.md §8) it executes. Without a proxy it fails with `LAB-NO-GATEWAY`, and with a stale attestation with `LAB-ATTESTATION-STALE`; in both cases nothing is sent (docs/SECURITY.md).
 
 ## 3. Database (PostgreSQL, SQLAlchemy 2.0, Alembic)
 
@@ -177,3 +188,6 @@ alembic revision --autogenerate -m "describe the change"    # after changing mod
 | `test_scans.py` | `202` then background planning; **creation does not block while the worker runs**; validation; inactive authorization; list filters and pagination; full approve → execute → findings → report (JSON and markdown); agent tracking with outputs; rejection; self-approval refused; role checks; cancel while pending and while running; agent failure → `FAILED`; lab targets plan but cannot execute; ZAP comparison |
 | `test_zap_api.py` | ZAP health, status and alerts; passive scan persisted and audited; bounded input; active scan refused and audited; outage → 502 |
 | `test_worker_queue.py` | concurrent workers never claim the same job; stale jobs are failed |
+| `test_insights_and_reports.py` | agent catalogue; workflow of all seven agents and approval state; dashboard; analysis; export; `/me`; specification detail; ground truth and verification state; comparison from stored results only, none for simulated targets, AI column only for a completed scan of the same target; eight-section report JSON (labelled SIMULATED) and PDF, honest partial report, hostile content escaped in the PDF; UI served with a single-page-app fallback |
+| `test_lab_execution.py` | an approved library-lab scan executes only through the executor in proxy mode (scope host, scan header, audited `request.sent` via proxy, no token in the audit log); no proxy → `LAB-NO-GATEWAY`; gate closed → `LAB-DISABLED`; stale attestation → refused; nothing sent in the failure cases |
+| `test_agent_summaries.py` | agent output summaries cover every batch; retried batches count once |

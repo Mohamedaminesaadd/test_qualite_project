@@ -1,0 +1,28 @@
+{
+  "ground_truth_id": "library-lab-v1",
+  "ground_truth_sha256": "88b45e02e52be4a501a1dad8c1b7f5c6cb55716041343545bc4302d4269c6739",
+  "started_at": "2026-12-03T05:53:28.550112Z",
+  "results": [
+    {
+      "unit_id": "LIB-07",
+      "content_sha256": "79ecc9898eafa8c231384e614527c6fde4cb4bb0069d99ab73d7791d7e194b3c",
+      "kind": "passive",
+      "status": "verified",
+      "checked_at": "2026-12-03T05:53:28.561181Z",
+      "observed": {
+        "method": "GET",
+        "url": "http://library.lab:8080/api/books",
+        "status": 200,
+        "headers": {
+          "server": "LibraryLab/1.0",
+          "content-type": "application/json"
+        },
+        "body_excerpt": "[{\"id\": 1, \"title\": \"Dune\", \"author\": \"Frank Herbert\"}, {\"id\": 2, \"title\": \"Neuromancer\", \"author\": \"William Gibson\"}, {\"id\": 3, \"title\": \"The Left Hand of Darkness\", \"author\": \"Ursula K. Le Guin\"}, {\"id\": 4, \"title\": \"Foundation\", \"author\": \"Isaac Asimov\"}]",
+        "body_bytes": 258,
+        "truncated": false,
+        "failed_checks": []
+      },
+      "note": ""
+    }
+  ]
+}

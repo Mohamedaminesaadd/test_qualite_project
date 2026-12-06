@@ -14,8 +14,9 @@ dist/
 .env.*
 !.env.example
 
-# Generated output
+# Generated output (recorded experiments in evaluation/experiments/ are kept)
 backend/services/worker/out/
+/out/
 
 # Editors / OS
 .vscode/

@@ -15,8 +15,11 @@ from aisec_worker.enforcement import AGENT_IDENTITIES, LabExecutionDisabled, Lab
 from aisec_worker.enforcement.attestation import (
     REQUIRED_MODULES,
     SelfTestAttestation,
-    enforcement_fingerprint,
+    enforcement_sha256,
     write_attestation,
+)
+from aisec_worker.enforcement.attestation import (
+    tests_sha256 as suite_sha256,
 )
 from aisec_worker.enforcement.builder import USER_AGENT
 from support.builders import endpoint, make_test_case
@@ -199,7 +202,8 @@ def test_server_errors_are_kept_as_evidence(lab: Lab) -> None:
 
 def _attest(path: Path, **overrides: object) -> None:
     data: dict[str, object] = {
-        "fingerprint": enforcement_fingerprint(),
+        "enforcement_sha256": enforcement_sha256(),
+        "tests_sha256": suite_sha256(),
         "catalogue_sha256": load_catalogue().sha256,
         "passed": 300,
         "failed": 0,
@@ -229,7 +233,8 @@ def _gate(tmp_path: Path, enabled: bool = True) -> LabExecutionGate:
         (True, {"failed": 1, "exit_code": 1}, "LAB-SELFTEST-FAILED"),
         (True, {"errors": 2}, "LAB-SELFTEST-FAILED"),
         (True, {"modules_passed": ["test_ssrf.py"]}, "LAB-SELFTEST-FAILED"),
-        (True, {"fingerprint": "0" * 64}, "LAB-ATTESTATION-STALE"),
+        (True, {"enforcement_sha256": "0" * 64}, "LAB-ATTESTATION-STALE"),
+        (True, {"tests_sha256": "1" * 64}, "LAB-ATTESTATION-STALE"),
         (True, {"catalogue_sha256": "1" * 64}, "LAB-CATALOGUE-CHANGED"),
     ],
 )
@@ -331,3 +336,17 @@ def test_a_real_proxy_still_requires_the_lab_gate(lab: Lab) -> None:
     with pytest.raises(LabExecutionDisabled) as exc:
         lab.executor(transport=None, upstream_proxy="http://127.0.0.1:8090")
     assert exc.value.rule == "LAB-NO-GATE"
+
+
+def test_in_an_image_without_the_suite_the_running_code_must_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aisec_worker.enforcement import attestation as att
+
+    _attest(tmp_path / "attestation.json", tests_sha256="2" * 64)  # host suite differs/absent
+    monkeypatch.setattr(att, "SECURITY_TESTS_DIR", tmp_path / "not-installed")
+    assert _gate(tmp_path).check().passed == 300  # the enforcement code is what was attested
+    _attest(tmp_path / "attestation.json", enforcement_sha256="3" * 64)
+    with pytest.raises(LabExecutionDisabled) as exc:
+        _gate(tmp_path).check()
+    assert exc.value.rule == "LAB-ATTESTATION-STALE"

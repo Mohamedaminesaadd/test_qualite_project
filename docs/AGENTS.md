@@ -101,6 +101,7 @@ CLI exit codes: `2` configuration, `3` LLM unavailable, `4` agent/crew/permissio
 | **Expected output** | One `TestPlan` JSON object. |
 | **Input schema** | `TestDesignInput {endpoints, risks, techniques: [TechniqueView] (read-only catalogue projection), auth_profiles (names only), max_tests_per_endpoint}` |
 | **Output schema** | `TestPlan {test_cases: [TestCaseSpec {ref, endpoint_ref, category, technique_id, auth_profile, mutations[{location, name, value \| payload_ref}], expected_secure_behavior, detectors, priority, rationale}]}` |
+| **Valid combinations** | Computed by code (`applicable_techniques`) and given in the prompt. For each endpoint and raised risk, it lists the offered techniques of that category that allow the endpoint's method; an empty list means no test. Added after the first real-model scan: there, the model applied GET-only techniques to `PATCH /api/members/{memberId}` and failed the guardrail on every retry. This only narrows the choice: the guardrail and the catalogue check below are unchanged. |
 | **Guardrail** | Unique refs. Known endpoint. The test addresses a risk raised for that endpoint. The technique is one offered. Per-endpoint cap. **The full deterministic catalogue check runs here as early feedback** (URLs, placeholders, payload denylist, methods, parameters, headers, detectors). |
 | **Error handling** | Invalid input → `AgentInputError`. Violations → feedback and retry → `GuardrailRejectedError`. A plan is only a proposal; nothing can run before the Payload Validator. |
 

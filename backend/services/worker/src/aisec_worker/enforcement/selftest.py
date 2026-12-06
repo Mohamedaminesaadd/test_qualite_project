@@ -16,8 +16,9 @@ from aisec_worker.enforcement.attestation import (
     SECURITY_TESTS_DIR,
     WORKER_ROOT,
     SelfTestAttestation,
-    enforcement_fingerprint,
+    enforcement_sha256,
     now_utc,
+    tests_sha256,
     write_attestation,
 )
 
@@ -75,7 +76,8 @@ def run_selftest(
         if collector.module_passed[m] > 0 and collector.module_failed[m] == 0
     )
     attestation = SelfTestAttestation(
-        fingerprint=enforcement_fingerprint(),
+        enforcement_sha256=enforcement_sha256(),
+        tests_sha256=tests_sha256(),
         catalogue_sha256=catalogue_sha256,
         passed=collector.outcomes["passed"],
         failed=collector.outcomes["failed"],

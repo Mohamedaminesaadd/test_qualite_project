@@ -284,6 +284,7 @@ def test_cancelling_a_pending_scan(lab: Lab) -> None:
     queued = start_scan(lab)
     response = lab.client.post(f"/api/v1/scans/{queued['scan_id']}/cancel", headers=lab.h("alice"))
     assert response.status_code == 202 and response.json()["status"] == "CANCELLED"
+    assert response.json()["phase"] == "cancelled"
     lab.delay_s[0] = 0.0
     lab.wait(busy["scan_id"], ScanStatus.WAITING_FOR_APPROVAL, *DONE, timeout=120)
     assert lab.wait(queued["scan_id"], *DONE)["status"] == "CANCELLED"
@@ -302,6 +303,7 @@ def test_cancelling_a_running_scan_stops_it_between_agents(lab: Lab) -> None:
     response = lab.client.post(f"/api/v1/scans/{scan['scan_id']}/cancel", headers=lab.h("alice"))
     assert response.status_code == 202 and response.json()["cancel_requested"] is True
     final = lab.wait(scan["scan_id"], *DONE, ScanStatus.WAITING_FOR_APPROVAL, timeout=60)
+    assert final["phase"] == "cancelled"
     assert final["status"] == "CANCELLED", (
         final["error_code"],
         final["error_message"],
@@ -342,6 +344,17 @@ def test_an_agent_failure_fails_the_scan_with_a_reason(make_lab) -> None:  # typ
         f"/api/v1/scans/{scan['scan_id']}/agents", headers=lab.h("viewer")
     ).json()
     assert agents and all(a["status"] == "failed" and a["error_code"] for a in agents)
+    # what the failed runs consumed is recorded too (run id, models, metrics); the scripted
+    # test model emits no LLM-call events, so the guardrail counter is the observable part
+    assert all(
+        a["run_id"] and a["models"] and a["metrics"].get("guardrail_failures", 0) >= 1
+        for a in agents
+    )
+    flow = lab.client.get(
+        f"/api/v1/scans/{scan['scan_id']}/workflow", headers=lab.h("viewer")
+    ).json()
+    recon = flow["agents"][0]
+    assert recon["status"] == "failed" and recon["error"]["code"] == "guardrail_rejected"
     assert (
         lab.client.get(f"/api/v1/reports/{scan['scan_id']}", headers=lab.h("viewer")).json()[
             "error"
@@ -455,3 +468,30 @@ def lab_role(name: str):  # type: ignore[no-untyped-def]
     from aisec_api.db.models import Role
 
     return Role(name)
+
+
+def test_a_failed_stage_shows_its_agent_as_failed_even_if_a_later_batch_succeeded(make_lab) -> None:  # type: ignore[no-untyped-def]
+    # Regression (real scan): test-design batch 1 failed, batch 2 succeeded, the stage failed
+    # (1/2 batches > limit) but the monitoring view showed the agent as "succeeded".
+    lab = make_lab(
+        brain=MockCrewBrain(garbage={"Security Test Designer": 3}),
+        settings_update={"analysis_batch_size": 2, "stage_max_attempts": 1},
+    )
+    scan = start_scan(lab)
+    failed = lab.wait(scan["scan_id"], *DONE, ScanStatus.WAITING_FOR_APPROVAL)
+    assert failed["status"] == "FAILED"
+    runs = [
+        a["status"]
+        for a in lab.client.get(
+            f"/api/v1/scans/{scan['scan_id']}/agents", headers=lab.h("viewer")
+        ).json()
+        if a["agent_key"] == "test_designer"
+    ]
+    assert runs == ["failed", "succeeded"]  # the scenario under test
+    flow = lab.client.get(
+        f"/api/v1/scans/{scan['scan_id']}/workflow", headers=lab.h("viewer")
+    ).json()
+    designer = next(a for a in flow["agents"] if a["key"] == "test_designer")
+    assert designer["status"] == "failed" and designer["failed_runs"] == 1
+    assert designer["error"]["code"] == "guardrail_rejected"
+    assert {a["key"]: a["status"] for a in flow["agents"]}["payload_validator"] == "not_run"

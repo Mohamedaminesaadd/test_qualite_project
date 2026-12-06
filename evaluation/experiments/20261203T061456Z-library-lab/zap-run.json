@@ -1,0 +1,120 @@
+{
+  "alerts": [
+    {
+      "alert_ref": "Z01",
+      "attack_used": false,
+      "confidence": "high",
+      "cwe_id": 497,
+      "description": "The web/application server is leaking version information via the \"Server\" HTTP response header. Access to such information may facilitate attackers identifying other vulnerabilities your web/application server is subject to.",
+      "evidence_snippet": "LibraryLab/1.0",
+      "method": "GET",
+      "name": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+      "occurrences": 1,
+      "param": null,
+      "path": "/api/admin/reports",
+      "plugin_id": 10036,
+      "risk": "low",
+      "solution": "Ensure that your web server, application server, load balancer, etc. is configured to suppress the \"Server\" header or provide generic details.",
+      "wasc_id": 13
+    },
+    {
+      "alert_ref": "Z02",
+      "attack_used": false,
+      "confidence": "high",
+      "cwe_id": 497,
+      "description": "The web/application server is leaking version information via the \"Server\" HTTP response header. Access to such information may facilitate attackers identifying other vulnerabilities your web/application server is subject to.",
+      "evidence_snippet": "LibraryLab/1.0",
+      "method": "GET",
+      "name": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+      "occurrences": 3,
+      "param": null,
+      "path": "/api/books",
+      "plugin_id": 10036,
+      "risk": "low",
+      "solution": "Ensure that your web server, application server, load balancer, etc. is configured to suppress the \"Server\" header or provide generic details.",
+      "wasc_id": 13
+    },
+    {
+      "alert_ref": "Z03",
+      "attack_used": false,
+      "confidence": "high",
+      "cwe_id": 497,
+      "description": "The web/application server is leaking version information via the \"Server\" HTTP response header. Access to such information may facilitate attackers identifying other vulnerabilities your web/application server is subject to.",
+      "evidence_snippet": "LibraryLab/1.0",
+      "method": "GET",
+      "name": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+      "occurrences": 1,
+      "param": null,
+      "path": "/api/members/1",
+      "plugin_id": 10036,
+      "risk": "low",
+      "solution": "Ensure that your web server, application server, load balancer, etc. is configured to suppress the \"Server\" header or provide generic details.",
+      "wasc_id": 13
+    },
+    {
+      "alert_ref": "Z04",
+      "attack_used": false,
+      "confidence": "medium",
+      "cwe_id": 497,
+      "description": "The web/application server is leaking information via one or more \"X-Powered-By\" HTTP response headers. Access to such information may facilitate attackers identifying other frameworks/components your web application is reliant upon and the vulnerabilities such components may be subject to.",
+      "evidence_snippet": "X-Powered-By: Express 4.17.1",
+      "method": "GET",
+      "name": "Server Leaks Information via \"X-Powered-By\" HTTP Response Header Field(s)",
+      "occurrences": 3,
+      "param": null,
+      "path": "/api/books",
+      "plugin_id": 10037,
+      "risk": "low",
+      "solution": "Ensure that your web server, application server, load balancer, etc. is configured to suppress \"X-Powered-By\" headers.",
+      "wasc_id": 13
+    }
+  ],
+  "duration_s": 1.81,
+  "failed": 0,
+  "finished_at": "2026-12-03T06:10:57.150611Z",
+  "kind": "passive",
+  "observations": [
+    {
+      "item": "/api/books",
+      "outcome": "sent",
+      "rule": null,
+      "status_code": 200
+    },
+    {
+      "item": "/api/books?search=dune",
+      "outcome": "sent",
+      "rule": null,
+      "status_code": 200
+    },
+    {
+      "item": "/api/books?limit=10000",
+      "outcome": "sent",
+      "rule": null,
+      "status_code": 400
+    },
+    {
+      "item": "/api/members/1",
+      "outcome": "sent",
+      "rule": null,
+      "status_code": 401
+    },
+    {
+      "item": "/api/admin/reports",
+      "outcome": "sent",
+      "rule": null,
+      "status_code": 401
+    },
+    {
+      "item": "/internal/status",
+      "outcome": "refused",
+      "rule": "REQ-PATH-OUT-OF-SCOPE",
+      "status_code": null
+    }
+  ],
+  "refused": 1,
+  "requested": 6,
+  "run_id": "zap-ce60a5a31b",
+  "sent": 5,
+  "started_at": "2026-12-03T06:10:55.338102Z",
+  "target_id": "library-lab"
+}

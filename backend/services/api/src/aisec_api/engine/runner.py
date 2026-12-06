@@ -83,6 +83,7 @@ class RecordingAgentRunner(AgentRunner):
                 duration=time.monotonic() - started,
                 error_code=error.code,
                 error_message=redact_text(error.message, 2000),
+                **_failed_run_fields(exc),
             )
             raise
         self._finish(
@@ -142,3 +143,20 @@ class RecordingAgentRunner(AgentRunner):
                 .where(ScanJob.id == self.job_pk)
                 .values(heartbeat_at=datetime.now(UTC))
             )
+
+
+def _failed_run_fields(exc: BaseException) -> dict[str, Any]:
+    """Metrics of a failed crew run (LLM calls, tokens, time), if the error carries them."""
+    seen: BaseException | None = exc
+    for _ in range(5):  # the error raised by run_crew may be wrapped
+        if seen is None:
+            break
+        metrics = getattr(seen, "run_metrics", None)
+        if metrics:
+            return {
+                "run_id": getattr(seen, "run_id", None),
+                "models": list(getattr(seen, "run_models", []) or []),
+                "metrics": redact_json(dict(metrics)),
+            }
+        seen = seen.__cause__ or seen.__context__
+    return {}

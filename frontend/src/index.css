@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ai: #257de0;   /* categorical slot 1: AI multi-agent system */
+  --color-zap: #f47230;  /* categorical slot 2: OWASP ZAP */
+  --color-gt: #00b894;   /* categorical slot 3: ground truth */
+}
+
+@layer base {
+  h1 { @apply text-xl font-semibold tracking-tight; }
+  h2 { @apply text-base font-semibold; }
+  code, pre { @apply font-mono text-[12px]; }
+}
+
+@media (forced-colors: active) {
+  .viz-mark { forced-color-adjust: none; }
+}

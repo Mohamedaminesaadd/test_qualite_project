@@ -45,11 +45,7 @@ REQUIRED_MODULES = (
 )
 
 
-def enforcement_fingerprint() -> str:
-    """SHA-256 over the enforcement package and the security test suite."""
-    files = sorted(ENFORCEMENT_DIR.glob("*.py"))
-    if SECURITY_TESTS_DIR.is_dir():
-        files += sorted(SECURITY_TESTS_DIR.glob("*.py"))
+def _digest(files: list[Path]) -> str:
     h = hashlib.sha256()
     for path in files:
         h.update(f"{path.parent.name}/{path.name}\0".encode())
@@ -57,10 +53,28 @@ def enforcement_fingerprint() -> str:
     return h.hexdigest()
 
 
+def enforcement_sha256() -> str:
+    """SHA-256 over the enforcement package: the code that actually runs."""
+    return _digest(sorted(ENFORCEMENT_DIR.glob("*.py")))
+
+
+def tests_sha256() -> str | None:
+    """SHA-256 over the security suite, or None where it is not installed (container images)."""
+    if not SECURITY_TESTS_DIR.is_dir():
+        return None
+    return _digest(sorted(SECURITY_TESTS_DIR.glob("*.py")))
+
+
+def enforcement_fingerprint() -> str:
+    """Combined fingerprint (enforcement code + security tests), for display."""
+    return hashlib.sha256(f"{enforcement_sha256()}:{tests_sha256()}".encode()).hexdigest()
+
+
 class SelfTestAttestation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    fingerprint: str
+    enforcement_sha256: str
+    tests_sha256: str | None
     catalogue_sha256: str
     passed: int = Field(ge=0)
     failed: int = Field(ge=0)
@@ -125,10 +139,14 @@ class LabExecutionGate:
                 f"security self-test did not pass ({attestation.failed} failed, "
                 f"{attestation.errors} errors{missing})",
             )
-        if attestation.fingerprint != enforcement_fingerprint():
+        if attestation.enforcement_sha256 != enforcement_sha256():
             raise LabExecutionDisabled(
-                "LAB-ATTESTATION-STALE",
-                "enforcement code or security tests changed since the last self-test",
+                "LAB-ATTESTATION-STALE", "enforcement code changed since the last self-test"
+            )
+        current_tests = tests_sha256()  # absent in container images: the code check suffices
+        if current_tests is not None and attestation.tests_sha256 != current_tests:
+            raise LabExecutionDisabled(
+                "LAB-ATTESTATION-STALE", "the security tests changed since the last self-test"
             )
         if attestation.catalogue_sha256 != self.catalogue_sha256:
             raise LabExecutionDisabled(

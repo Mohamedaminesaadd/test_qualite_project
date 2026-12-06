@@ -172,6 +172,39 @@ make security-status        # gate, registered targets, audit chain
 LAB_EXECUTION_ENABLED=true aisec-worker security status   # gate: open
 ```
 
+### Lab execution path (reviewed override)
+
+In the deployed platform, the scan worker builds the executor only **after** approval
+(`aisec_worker.execution.lab_builder.build_lab_runtime`), in this order:
+1. gate check;
+2. a ZAP proxy is configured (otherwise `LAB-NO-GATEWAY`);
+3. the target is in `policies/lab-targets.yaml`;
+4. the audit logger (fsync) is created;
+5. ScopeValidator, request policy built from the imported OpenAPI surface, PayloadPolicy,
+   rate limiter, encrypted vault and gate are assembled.
+
+The executor sends every request to the **ZAP proxy** (`upstream_proxy`), never directly. The
+worker joins the lab only through the override `infra/compose.lab-execution.yml`, which changes
+nothing but the worker:
+* network `zapnet` only (no `lab` network);
+* the attestation mounted read-only;
+* the vault key and the synthetic accounts as Docker secrets;
+* `LAB_EXECUTION_ENABLED` defaulting to `false`.
+
+`make lab-verify` then proves from inside the worker:
+* the ZAP proxy is reachable;
+* the lab targets are **not** reachable directly;
+* through the proxy only `library.lab:8080/api` answers;
+* `example.com` and the host's Ollama are refused through the proxy.
+
+Synthetic accounts are imported encrypted (`aisec-worker security import-accounts`), so the
+vault file on disk holds ciphertext only.
+
+`backend/services/api/tests/test_lab_execution.py` runs this path end to end against a
+mock-transport Library lab. It checks proxy mode, the scope host, the audit `request.sent`
+records via the proxy and the absence of tokens in the audit log. It also checks the
+`LAB-NO-GATEWAY`, `LAB-DISABLED` and stale-attestation refusals, with nothing sent.
+
 ## 8. Docker-level egress restriction
 
 The laboratory (`infra/compose.yml`, operated as described in [LAB.md](LAB.md)) adds a network boundary that holds even if application code were wrong:
@@ -210,5 +243,10 @@ The laboratory (`infra/compose.yml`, operated as described in [LAB.md](LAB.md)) 
 
 ## 10. Not yet done
 
-- **Gateway HTTP front end.** The worker's `GatewayExecutionClient` already speaks HMAC-signed HTTP (docs/ARCHITECTURE.md §8.4). The server side that hosts `LabRuntime` inside the lab is the next step. In-process lab execution (`LabRuntime`) is complete and tested against a mock transport.
-- **No live executor run yet.** The executor has not sent a request to the real Juice Shop or DVWA. Real lab traffic so far comes only from ZAP's passive observation (LAB.md §6), and the executor's lab execution stays disabled until the operator enables it.
+- **Gateway HTTP front end.** The HMAC-signed `GatewayExecutionClient` (docs/ARCHITECTURE.md §8.4) remains an alternative deployment. The platform now executes in the worker through the ZAP proxy instead (§7, *Lab execution path*). This keeps a single, audited egress point inside the lab.
+- **Live executor run.** The full path is wired and tested against a mock transport. A real run against the Library lab needs, in this order:
+  1. a current attestation;
+  2. `LAB_EXECUTION_ENABLED=true make lab-exec-up`;
+  3. **a human approver's decision**.
+
+  Tools and agents never approve. Juice Shop and DVWA stay ZAP-passive-only until their own accounts and catalogue entries are reviewed.

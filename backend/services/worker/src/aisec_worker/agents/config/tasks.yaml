@@ -75,12 +75,16 @@ test_designer:
     The ONLY techniques you may use (from the safe testing catalogue):
     {techniques_json}
 
+    Valid combinations, computed from the catalogue for each endpoint and raised risk
+    (technique category matches and the technique allows the endpoint's method):
+    {applicable_json}
+
     Auth profiles available (names only): {auth_profiles}
 
     Rules:
-    1. Every test targets an endpoint and category listed in the risks above, uses one
-       technique_id from the list with that technique's category, and the technique must
-       allow the endpoint's method.
+    1. Every test uses one endpoint_ref + category pair from the valid combinations above and
+       one technique_id from THAT pair's technique_ids. If technique_ids is empty, design no
+       test for that pair. Never use a technique on an endpoint whose method it does not list.
     2. At most {max_tests} tests per endpoint. Use refs TC01, TC02, ... in order.
     3. Mutations: "path"/"query" must name an existing parameter of the endpoint; "body" must
        name a request field unless the technique allows new body fields; "header" only if

@@ -137,7 +137,9 @@ class GroundTruth(_Model):
     negative_controls: tuple[NegativeControl, ...] = ()
 
     def unit(self, unit_id: str) -> Vulnerability | NegativeControl | None:
-        return next((u for u in (*self.vulnerabilities, *self.negative_controls) if u.id == unit_id), None)
+        return next(
+            (u for u in (*self.vulnerabilities, *self.negative_controls) if u.id == unit_id), None
+        )
 
 
 class VerificationResult(_Model):

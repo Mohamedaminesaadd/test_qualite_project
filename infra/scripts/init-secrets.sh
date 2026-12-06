@@ -4,6 +4,8 @@
 #   infra/secrets/api_token.txt          bearer token of the FastAPI backend
 #   infra/secrets/postgres_password.txt  PostgreSQL password
 #   infra/secrets/library_lab_users.json synthetic accounts of the Library lab app
+#   infra/secrets/credential_vault_key.txt Fernet key of the worker's credential vault
+#                                        (used only by compose.lab-execution.yml)
 # The directory is 0700 (other host users cannot read it). Files are 0644 because the
 # containers read them as their own non-root users (zap, uid 10001, postgres, nobody).
 set -euo pipefail
@@ -38,3 +40,12 @@ PY
 fi
 chmod 644 "$users"
 
+vault_key="$dir/credential_vault_key.txt"
+if [[ -s "$vault_key" ]]; then
+    echo "kept    $vault_key"
+else
+    python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())' \
+        > "$vault_key"
+    echo "created $vault_key"
+fi
+chmod 644 "$vault_key"

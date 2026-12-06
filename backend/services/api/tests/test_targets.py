@@ -33,7 +33,7 @@ def test_registry_and_demo_targets_are_listed(lab: Lab) -> None:
     targets = {
         t["target_id"]: t for t in lab.client.get("/api/v1/targets", headers=lab.h("viewer")).json()
     }
-    assert set(targets) == {"juice-shop", "dvwa", "mock-library"}
+    assert set(targets) == {"juice-shop", "dvwa", "library-lab", "mock-library"}
     assert (
         targets["juice-shop"]["source"] == "registry"
         and targets["juice-shop"]["execution_mode"] == "lab"

@@ -19,11 +19,14 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from aisec_api.db.models import (
     TERMINAL_STATUSES,
+    AgentExecution,
+    AgentRunStatus,
     JobKind,
     JobStatus,
     ScanJob,
@@ -66,9 +69,11 @@ class ScanWorker:
         poll_interval_s: float = 1.0,
         stale_after: timedelta = timedelta(hours=3),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        lab_transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
+        self.lab_transport = lab_transport  # tests only (httpx.MockTransport); None in service
         self.runner_factory = runner_factory or default_runner_factory(db)
         self.worker_id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
         self.poll_interval_s = poll_interval_s
@@ -90,6 +95,20 @@ class ScanWorker:
             for job in jobs:
                 job.status, job.finished_at = JobStatus.FAILED, self.clock()
                 job.error = "worker stopped responding (stale heartbeat)"
+                # agent runs that were in flight when the worker died will never finish
+                session.execute(
+                    update(AgentExecution)
+                    .where(
+                        AgentExecution.scan_pk == job.scan_pk,
+                        AgentExecution.status == AgentRunStatus.RUNNING,
+                    )
+                    .values(
+                        status=AgentRunStatus.FAILED,
+                        finished_at=self.clock(),
+                        error_code="worker_lost",
+                        error_message="the worker stopped while this agent was running",
+                    )
+                )
                 scan = session.get(SecurityScan, job.scan_pk)
                 if scan is not None and scan.status not in TERMINAL_STATUSES:
                     self._set_failed(scan, "worker_lost", job.error)
@@ -103,6 +122,24 @@ class ScanWorker:
                         details={"reason": job.error},
                     )
                 recovered += 1
+            # Also sweep agent runs left "running" on scans that already ended (e.g. a scan
+            # failed by an earlier recovery that predates this sweep).
+            terminal = select(SecurityScan.id).where(
+                SecurityScan.status.in_(list(TERMINAL_STATUSES))
+            )
+            session.execute(
+                update(AgentExecution)
+                .where(
+                    AgentExecution.status == AgentRunStatus.RUNNING,
+                    AgentExecution.scan_pk.in_(terminal),
+                )
+                .values(
+                    status=AgentRunStatus.FAILED,
+                    finished_at=self.clock(),
+                    error_code="worker_lost",
+                    error_message="the worker stopped while this agent was running",
+                )
+            )
             session.commit()
         return recovered
 
@@ -165,7 +202,13 @@ class ScanWorker:
                     campaign_settings(self.settings, options), scan_pk, job_pk
                 )
                 try:
-                    campaign = build_campaign(self.db, scan_pk, runner=runner, clock=self.clock)
+                    campaign = build_campaign(
+                        self.db,
+                        scan_pk,
+                        runner=runner,
+                        clock=self.clock,
+                        lab_transport=self.lab_transport,
+                    )
                     state = campaign.plan() if kind is JobKind.PLAN else campaign.execute()
                 finally:
                     runner.close()
@@ -270,6 +313,7 @@ class ScanWorker:
     def _set_cancelled(self, scan: SecurityScan) -> None:
         scan.status, scan.finished_at = ScanStatus.CANCELLED, self.clock()
         scan.error_code = scan.error_code or "cancelled"
+        scan.phase = "cancelled"  # the interrupted stage stays "failed" in the stage records
 
     # -- loops -------------------------------------------------------------------------------
 
@@ -312,18 +356,10 @@ def main() -> int:  # pragma: no cover - process entry point
     from aisec_worker.config import load_settings
     from aisec_worker.logging_setup import configure_logging
 
-    if "--healthcheck" in sys.argv:  # container health: the database answers
-        from sqlalchemy import create_engine, text
+    if "--healthcheck" in sys.argv:  # kept for compatibility; prefer aisec_api.healthcheck
+        from aisec_api.healthcheck import main as healthcheck
 
-        engine = create_engine(ApiSettings().sqlalchemy_url())
-        try:
-            with engine.connect() as conn:
-                conn.execute(text("SELECT 1"))
-            return 0
-        except Exception:
-            return 1
-        finally:
-            engine.dispose()
+        return healthcheck()
     settings = load_settings()
     configure_logging(settings.log_level, settings.log_format)
     db = Database(ApiSettings().sqlalchemy_url())

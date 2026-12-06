@@ -1,0 +1,51 @@
+# Laboratory execution override: lets the worker send APPROVED tests to the lab targets.
+#
+# This is the separately reviewed configuration for real lab traffic (docs/SECURITY.md,
+# docs/INSTALL.md section 7). It is never loaded by default. Without it, approved scans
+# of lab targets fail closed with LAB-NO-GATEWAY / LAB-DISABLED and send nothing.
+#
+#   docker compose -f compose.yml -f compose.lab-execution.yml up -d worker
+#
+# What it changes, and only for the worker:
+#   * attaches the worker to zapnet (10.77.2.40), the internal + isolated control network,
+#     so its single last hop is the lab's OWASP ZAP proxy (10.77.2.20:8080). The worker is
+#     still NOT on the lab network: it cannot open a socket to a target, and ZAP (attached
+#     only to the internal lab and zapnet networks) cannot reach the host, the LAN or the
+#     internet. The worker has no ZAP API key.
+#   * LAB_EXECUTION_ENABLED is read from the shell (default false). The gate also requires
+#     the self-test attestation of the exact enforcement code in the image, mounted
+#     read-only from the host (run `make selftest` first; the mount fails if it is absent).
+#   * synthetic accounts: an encrypted vault in the worker-data volume, key as a secret.
+#
+# Every request still passes the full enforcement chain first (human approval bound to the
+# plan hash, scope, request and payload policy, rate limits, audit log).
+
+services:
+  worker:
+    environment:
+      LAB_EXECUTION_ENABLED: "${LAB_EXECUTION_ENABLED:-false}"
+      ZAP_PROXY_URL: http://10.77.2.20:8080
+      SECURITY_ATTESTATION_PATH: /run/aisec/selftest-attestation.json
+      AUDIT_LOG_PATH: /app/out/security/audit.jsonl
+      CREDENTIAL_VAULT_PATH: /app/out/security/vault.json
+      CREDENTIAL_VAULT_KEY_FILE: /run/secrets/credential_vault_key
+    secrets: [postgres_password, credential_vault_key, library_lab_users]
+    volumes:
+      - ../policies:/app/policies:ro
+      - worker-data:/app/out
+      - type: bind
+        source: ../backend/services/worker/out/security/selftest-attestation.json
+        target: /run/aisec/selftest-attestation.json
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      zapnet:
+        ipv4_address: 10.77.2.40
+
+volumes:
+  worker-data: {}   # enforcement audit log and the encrypted credential vault
+
+secrets:
+  credential_vault_key:
+    file: ./secrets/credential_vault_key.txt

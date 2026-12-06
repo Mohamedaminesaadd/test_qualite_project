@@ -32,12 +32,42 @@ PLACEHOLDER_RULES = (
 _MAX_ERRORS = 8
 
 
+def applicable_techniques(data: TestDesignInput) -> list[dict[str, Any]]:
+    """For every (endpoint, raised risk): the offered techniques that can apply to it.
+
+    Deterministic narrowing computed from the catalogue (same category, the endpoint's
+    method allowed), so the model chooses among valid combinations instead of matching
+    methods itself. An empty list means: design no test for that pair. The guardrail and the
+    catalogue check still verify every test.
+    """
+    endpoints = {e.ref: e for e in data.endpoints}
+    rows = []
+    for ref, category in sorted({(r.endpoint_ref, r.category) for r in data.risks}):
+        endpoint = endpoints.get(ref)
+        if endpoint is None:
+            continue
+        rows.append(
+            {
+                "endpoint_ref": sanitize_text(ref, 12),
+                "method": endpoint.method,
+                "category": category.value,
+                "technique_ids": [
+                    t.id
+                    for t in data.techniques
+                    if t.category == category and endpoint.method in t.methods
+                ],
+            }
+        )
+    return rows
+
+
 def render(data: TestDesignInput) -> PromptParts:
     techniques = json.dumps(
         [t.model_dump(mode="json") for t in data.techniques], separators=(",", ":")
     )
     trusted = {
         "techniques_json": techniques,
+        "applicable_json": json.dumps(applicable_techniques(data), separators=(",", ":")),
         "auth_profiles": ", ".join(sanitize_text(p, 40) for p in data.auth_profiles),
         "max_tests": str(data.max_tests_per_endpoint),
         "placeholders": PLACEHOLDER_RULES,

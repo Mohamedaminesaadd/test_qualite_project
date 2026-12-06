@@ -6,9 +6,11 @@ campaign store is PostgreSQL. Execution depends on the target:
 
 * ``simulated`` (the bundled mock-library demo target): the in-memory execution service
   and the mock lab's evidence. No request is sent anywhere.
-* ``lab`` (registered lab targets): refused unless the lab execution gate is open, and
-  then still refused here, because real lab traffic must go through the execution
-  gateway (docs/SECURITY.md). Planning (steps 1-5) works for every target.
+* ``lab`` (registered lab targets): the controlled executor, built only when execution
+  starts (after the human approval). It refuses unless the lab execution gate is open
+  (``LAB_EXECUTION_ENABLED`` plus a current self-test attestation) and the lab's ZAP proxy
+  is configured as the last hop (``infra/compose.lab-execution.yml``). Planning (steps
+  1-5) works for every target while the gate is closed.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 from sqlalchemy.orm import selectinload
 
 from aisec_api.db.models import SecurityScan, Target
@@ -28,9 +31,10 @@ from aisec_worker.config import Settings
 from aisec_worker.contracts.findings import ExecutionEvidence
 from aisec_worker.contracts.scope import LabScope, LabTarget, TargetAuthorization
 from aisec_worker.demo.mock_lab import MOCK_TARGET_ID, mock_evidence_provider
-from aisec_worker.enforcement import LabExecutionDisabled, LabExecutionGate
 from aisec_worker.errors import ConfigurationError
 from aisec_worker.execution import SimulatedExecutionService
+from aisec_worker.execution.lab import LabExecutionService, LabRuntime
+from aisec_worker.execution.lab_builder import build_lab_runtime
 from aisec_worker.policy import AuthorizationSource
 from aisec_worker.workflow.base import CampaignDeps
 from aisec_worker.workflow.campaign import SecurityTestingCampaign
@@ -65,9 +69,22 @@ class DbAuthorizationSource(AuthorizationSource):
             return target_authorization(target)
 
 
-class _RefusingEvidence(EvidenceProvider):
+class LazyLabRuntime(EvidenceProvider):
+    """Builds the lab runtime on first use: execution needs the gate, planning does not."""
+
+    def __init__(self, build: Callable[[], LabRuntime]) -> None:
+        self._build = build
+        self._runtime: LabRuntime | None = None
+
+    def factory(self, scan_id: str, counts: dict, budget: int) -> LabExecutionService:  # type: ignore[type-arg]
+        if self._runtime is None:
+            self._runtime = self._build()
+        return self._runtime.factory(scan_id, counts, budget)
+
     def collect(self, scan_id: str, executed: Any, inventory: Any) -> list[ExecutionEvidence]:
-        raise ConfigurationError("no evidence: lab execution is not available")
+        if self._runtime is None:
+            raise ConfigurationError("no evidence: lab execution did not start")
+        return self._runtime.collect(scan_id, executed, inventory)
 
 
 def campaign_settings(settings: Settings, options: dict[str, Any]) -> Settings:
@@ -85,8 +102,13 @@ def build_campaign(
     *,
     runner: AgentRunner,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    lab_transport: httpx.BaseTransport | None = None,
 ) -> SecurityTestingCampaign:
     settings = runner.settings
+    catalogue = load_catalogue(
+        settings.safe_catalogue_path, expected_sha256=settings.safe_catalogue_sha256
+    )
+    store = SqlCampaignStore(db.sync_session)
     with db.sync_session() as session:
         scan = session.get(
             SecurityScan,
@@ -119,32 +141,27 @@ def build_campaign(
         evidence: EvidenceProvider = mock_evidence_provider()
         simulated = True
     else:
-        gate = LabExecutionGate(
-            enabled=settings.lab_execution_enabled,
-            attestation_path=settings.security_attestation_path,
-            catalogue_sha256=load_catalogue(settings.safe_catalogue_path).sha256,
-        )
-
-        def factory(sid: str, counts: dict, budget: int) -> SimulatedExecutionService:  # type: ignore[type-arg]
-            gate.check()  # LAB-DISABLED / LAB-NO-ATTESTATION / ...
-            raise LabExecutionDisabled(
-                "LAB-NO-GATEWAY",
-                "lab execution must go through the execution gateway, which is not deployed",
+        lazy = LazyLabRuntime(
+            lambda: build_lab_runtime(
+                settings,
+                target_id=target_id,
+                spec=spec_bytes,
+                store=store,
+                catalogue=catalogue,
+                clock=clock,
+                transport=lab_transport,
             )
-
-        evidence = _RefusingEvidence()
-        simulated = False
+        )
+        factory, evidence, simulated = lazy.factory, lazy, False  # type: ignore[assignment]
 
     deps = CampaignDeps(
         runner=runner,
-        catalogue=load_catalogue(
-            settings.safe_catalogue_path, expected_sha256=settings.safe_catalogue_sha256
-        ),
+        catalogue=catalogue,
         scope=scope,
         authorizations=DbAuthorizationSource(db, target_pk),
         spec=spec_bytes,
         spec_name=spec_name,
-        store=SqlCampaignStore(db.sync_session),
+        store=store,
         execution_service_factory=factory,
         evidence_provider=evidence,
         simulated=simulated,

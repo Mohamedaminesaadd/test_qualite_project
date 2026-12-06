@@ -2,6 +2,7 @@
 #
 # Complete by construction: the lab app implements exactly these weaknesses and is secure
 # everywhere else on its evaluated surface (evaluation/specs/library-lab-openapi.yaml).
+# Version 1.1 adds LIB-07, an unplanned disclosure found by OWASP ZAP (see the entry).
 # Each entry is also verified empirically: passive checks (read-only, unauthenticated GETs
 # through ZAP's proxy) and active checks (safe-catalogue test cases through the controlled
 # executor, which needs the lab gate and a named human approver). Verification records are
@@ -9,7 +10,7 @@
 # when an experiment requires verified ground truth.
 
 id: library-lab-v1
-version: "1.0"
+version: "1.1"
 target_id: library-lab
 specification: evaluation/specs/library-lab-openapi.yaml
 completeness: complete
@@ -137,6 +138,27 @@ vulnerabilities:
           - {location: body, name: username, value: null, payload_ref: login_comment}
         detectors: [auth_bypass]
       expect: {status: [200], body_contains: ['"token"']}
+
+  # Added in version 1.1 (2026-12-03). Not in the planted list: the first real OWASP ZAP
+  # passive run (zap-add11a12dd, rule 10036) reported it, and it is a genuine disclosure of
+  # the same class as LIB-05. Keeping the claimed "complete" ground truth honest means
+  # listing it, rather than counting ZAP's correct alerts as false positives (or changing
+  # the application after seeing the result). Verified passively like LIB-05.
+  - id: LIB-07
+    title: Product and version disclosure through the Server header
+    categories: [API8:2023]
+    method: "*"
+    endpoint: "*"
+    references:
+      cwe: [497]
+      zap_plugins: [10036]
+      techniques: [api8.security_headers_review]
+    evidence: 'Every response carries "Server: LibraryLab/1.0" (product name and version).'
+    verification:
+      kind: passive
+      source: infra/lab/library_api.py Handler.server_version
+      passive: {method: GET, path: /api/books}
+      expect: {status: [200], header_equals: {Server: LibraryLab/1.0}}
 
 negative_controls:
   - id: LIB-N01

@@ -427,3 +427,16 @@ def test_a_lab_app_that_sends_a_short_body_still_counts_as_observed() -> None:
     report = controller.passive_scan("juice-shop", ["/ftp/"], scan_id="s")
     assert (report.sent, report.failed) == (1, 0)
     assert zap.proxied[0].headers["accept-encoding"] == "identity"
+
+
+def test_a_fresh_session_isolates_a_run_from_earlier_alerts() -> None:
+    zap = FakeZap()
+    controller = make_controller(zap)
+    controller.passive_scan("juice-shop", ["/rest/languages"], scan_id="first")
+    report = controller.passive_scan(
+        "juice-shop", ["/api/Products/1"], scan_id="second", fresh_session=True
+    )
+    assert zap.sessions == 1
+    assert [a.path for a in report.alerts.alerts] == ["/api/Products/1"]  # not the first run's
+    assert zap.contexts["aisec-juice-shop"]["scope"] is True  # the context was rebuilt
+    assert zap.mode == "safe"

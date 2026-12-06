@@ -50,6 +50,7 @@ READ_OPERATIONS: frozenset[ZapOperation] = frozenset(
 CONFIG_OPERATIONS: frozenset[ZapOperation] = frozenset(
     {
         ("core", "action", "setMode"),
+        ("core", "action", "newSession"),  # isolates one observation run from the previous ones
         ("context", "action", "newContext"),
         ("context", "action", "removeContext"),
         ("context", "action", "includeInContext"),
@@ -276,6 +277,27 @@ class ZapProxyChannel:
 
     def close(self) -> None:
         self._client.close()
+
+    def fetch(
+        self, url: str, *, headers: dict[str, str], max_bytes: int, method: str = "GET"
+    ) -> tuple[int, dict[str, str], bytes, bool]:
+        """GET/HEAD ``url`` through ZAP, keeping headers and up to ``max_bytes`` of the body."""
+        if method not in ("GET", "HEAD"):
+            raise ValueError("observation requests are GET or HEAD only")
+        body, truncated = bytearray(), False
+        with self._client.stream(method, url, headers=headers) as response:
+            try:
+                chunks = (
+                    iter([response.content]) if response.is_stream_consumed else response.iter_raw()
+                )
+                for chunk in chunks:
+                    body.extend(chunk[: max_bytes - len(body)])
+                    if len(body) >= max_bytes:
+                        truncated = True
+                        break
+            except (httpx.ReadTimeout, httpx.RemoteProtocolError):
+                truncated = True  # status line and headers arrived (see get)
+            return response.status_code, dict(response.headers.items()), bytes(body), truncated
 
     def get(self, url: str, *, headers: dict[str, str], max_bytes: int) -> tuple[int, int, bool]:
         """GET ``url`` through ZAP. Returns (status, bytes read, truncated). Body is discarded."""

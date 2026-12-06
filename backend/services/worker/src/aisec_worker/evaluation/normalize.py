@@ -1,10 +1,14 @@
 """Normalisation of both systems' outputs into comparable, de-duplicated detections.
 
-A detection is identified by (category, method, endpoint template, parameter). Its
-references (CWE, ZAP plugin, catalogue technique) and evidence are kept for matching and
-for the report. Several raw results with the same identity (the same ZAP rule firing on
-the same endpoint for every request, or two AI findings on the same parameter) are merged
-into one detection with an occurrence count: duplicates are never independent findings.
+A detection is identified by (category, method, endpoint template, parameter, check). The
+check is the ZAP rule (plugin id) for ZAP alerts; AI findings are already one claimed
+weakness each, so their check is empty. References (CWE, ZAP plugin, catalogue technique)
+and evidence are kept for matching and for the report. Raw results with the same identity
+(the same ZAP rule firing on the same endpoint for every request, or two AI findings on
+the same parameter) are merged into one detection with an occurrence count. Different
+ZAP rules on one endpoint stay separate claims (e.g. missing CSP and permissive CORS are
+two ground-truth entries); if they claim the same entry, matching counts one TP and the
+rest as duplicates: duplicates are never independent findings.
 
 Only results that claim a vulnerability count: AI findings classified ``confirmed`` or
 ``potential`` (never ``false_positive``/``inconclusive``); ZAP alerts with risk above
@@ -42,10 +46,12 @@ class Detection(BaseModel):
     occurrences: int = 1
     source_ids: tuple[str, ...] = ()
     label: str = ""
+    check: str | None = Field(default=None, description="ZAP rule (zap:<plugin>); None for AI.")
 
     @property
-    def key(self) -> tuple[str | None, str, str, str | None]:
-        return (self.category, self.method, self.endpoint, (self.parameter or "").lower() or None)
+    def key(self) -> tuple[str | None, str, str, str | None, str | None]:
+        parameter = (self.parameter or "").lower() or None
+        return (self.category, self.method, self.endpoint, parameter, self.check)
 
 
 class Excluded(BaseModel):
@@ -59,7 +65,9 @@ class Excluded(BaseModel):
 
 def template_regex(template: str) -> re.Pattern[str]:
     parts = re.split(r"(\{[^{}]+\})", template.rstrip("/") or "/")
-    return re.compile("^" + "".join("[^/]+" if p.startswith("{") else re.escape(p) for p in parts) + "/?$")
+    return re.compile(
+        "^" + "".join("[^/]+" if p.startswith("{") else re.escape(p) for p in parts) + "/?$"
+    )
 
 
 def endpoint_resolver(operations: Iterable[tuple[str, str]]) -> Any:
@@ -91,7 +99,10 @@ def merge(detections: Iterable[Detection]) -> list[Detection]:
                 "source_ids": tuple(dict.fromkeys((*current.source_ids, *d.source_ids))),
             }
         )
-    return sorted(merged.values(), key=lambda d: (d.category or "", d.endpoint, d.method, d.parameter or ""))
+    return sorted(
+        merged.values(),
+        key=lambda d: (d.category or "", d.endpoint, d.method, d.parameter or "", d.check or ""),
+    )
 
 
 # -- OWASP ZAP -------------------------------------------------------------------------------
@@ -110,10 +121,16 @@ def from_zap(
         ref = str(alert.get("alert_ref", "?"))
         label = str(alert.get("name", ""))
         if alert.get("confidence") == "false_positive":
-            excluded.append(Excluded(system="zap", source_id=ref, reason="confidence false_positive", label=label))
+            excluded.append(
+                Excluded(
+                    system="zap", source_id=ref, reason="confidence false_positive", label=label
+                )
+            )
             continue
         if alert.get("risk") == "informational" and not count_informational:
-            excluded.append(Excluded(system="zap", source_id=ref, reason="informational", label=label))
+            excluded.append(
+                Excluded(system="zap", source_id=ref, reason="informational", label=label)
+            )
             continue
         plugin, cwe = alert.get("plugin_id"), alert.get("cwe_id")
         method = str(alert.get("method", "GET")).upper()
@@ -127,10 +144,13 @@ def from_zap(
                 parameter=alert.get("param") or None,
                 cwe=(int(cwe),) if cwe else (),
                 zap_plugins=(int(plugin),) if plugin else (),
-                evidence=(f"zap:{hashlib.sha256(snippet.encode()).hexdigest()[:12]}",) if snippet else (),
+                evidence=(f"zap:{hashlib.sha256(snippet.encode()).hexdigest()[:12]}",)
+                if snippet
+                else (),
                 occurrences=int(alert.get("occurrences", 1) or 1),
                 source_ids=(ref,),
                 label=label,
+                check=f"zap:{plugin}" if plugin else None,
             )
         )
     return merge(detections), excluded
@@ -146,11 +166,22 @@ def from_ai(export: Mapping[str, Any]) -> tuple[list[Detection], list[Excluded]]
     for v in export.get("vulnerabilities", []):
         ref, label = str(v["ref"]), str(v.get("title", ""))
         if v.get("classification") not in AI_REPORTED:
-            excluded.append(Excluded(system="ai", source_id=ref, reason=f"classification {v.get('classification')}",
-                                     label=label))  # fmt: skip
+            excluded.append(
+                Excluded(
+                    system="ai",
+                    source_id=ref,
+                    reason=f"classification {v.get('classification')}",
+                    label=label,
+                )
+            )
             continue
         tests = [scenarios[t] for t in v.get("test_refs", []) if t in scenarios]
-        params = [m["name"] for t in tests for m in t.get("mutations", []) if m.get("location") != "header"]
+        params = [
+            m["name"]
+            for t in tests
+            for m in t.get("mutations", [])
+            if m.get("location") != "header"
+        ]
         detections.append(
             Detection(
                 system="ai",

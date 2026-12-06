@@ -40,7 +40,11 @@ def describe(values: Sequence[float | None]) -> dict[str, Any]:
     if not present:
         return {"n": 0, "mean": None, "std": None, "min": None, "max": None}
     mean = sum(present) / len(present)
-    std = math.sqrt(sum((v - mean) ** 2 for v in present) / (len(present) - 1)) if len(present) > 1 else 0.0
+    std = (
+        math.sqrt(sum((v - mean) ** 2 for v in present) / (len(present) - 1))
+        if len(present) > 1
+        else 0.0
+    )
     return {"n": len(present), "mean": mean, "std": std, "min": min(present), "max": max(present)}
 
 

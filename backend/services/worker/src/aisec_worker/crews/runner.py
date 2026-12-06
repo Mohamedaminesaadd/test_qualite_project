@@ -124,6 +124,8 @@ def run_crew(
                 duration_s=round(time.perf_counter() - start, 1),
                 **execution.metrics.as_dict(),
             )
+            error.run_id, error.run_models = run_id, list(models)
+            error.run_metrics = execution.metrics.as_dict()
             raise error from exc
         duration = time.perf_counter() - start
 

@@ -1,0 +1,612 @@
+{
+  "available": true,
+  "distribution": {
+    "API1:2023": {
+      "ground_truth": 1,
+      "zap_detected": 0
+    },
+    "API8:2023": {
+      "ground_truth": 5,
+      "zap_detected": 2
+    }
+  },
+  "ground_truth": {
+    "completeness": "partial",
+    "id": "juice-shop-v1",
+    "sha256": "1b0998f5ced0124278915ed8e88fe22dfacc8abdddd5ff04de8c652fbc909aba",
+    "units": [
+      {
+        "category": "API8:2023",
+        "checked_at": null,
+        "endpoint": "/rest/user/login",
+        "id": "JS-01",
+        "kind": "vulnerability",
+        "method": "POST",
+        "parameter": "email",
+        "title": "SQL injection in the login (authentication bypass)",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": null,
+        "endpoint": "/rest/products/search",
+        "id": "JS-02",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": "q",
+        "title": "SQL injection in the product search",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API1:2023",
+        "checked_at": null,
+        "endpoint": "/rest/basket/{id}",
+        "id": "JS-03",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": "id",
+        "title": "Broken object level authorization on shopping baskets",
+        "verification_kind": "active",
+        "verification_status": "not_verified",
+        "verified": false
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:49:26.302272+00:00",
+        "endpoint": "*",
+        "id": "JS-04",
+        "kind": "vulnerability",
+        "method": "*",
+        "parameter": null,
+        "title": "Permissive CORS policy (any origin)",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:49:46.367683+00:00",
+        "endpoint": "/ftp",
+        "id": "JS-05",
+        "kind": "vulnerability",
+        "method": "GET",
+        "parameter": null,
+        "title": "Directory listing of /ftp exposes confidential documents",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:50:06.435192+00:00",
+        "endpoint": "*",
+        "id": "JS-06",
+        "kind": "vulnerability",
+        "method": "*",
+        "parameter": null,
+        "title": "Missing Content-Security-Policy on HTML pages",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:50:06.613033+00:00",
+        "endpoint": "*",
+        "id": "JS-N01",
+        "kind": "negative_control",
+        "method": "*",
+        "parameter": null,
+        "title": "X-Content-Type-Options is set",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      },
+      {
+        "category": "API8:2023",
+        "checked_at": "2026-12-03T05:50:06.847933+00:00",
+        "endpoint": "*",
+        "id": "JS-N02",
+        "kind": "negative_control",
+        "method": "*",
+        "parameter": null,
+        "title": "Anti-clickjacking header is set",
+        "verification_kind": "passive",
+        "verification_status": "verified",
+        "verified": true
+      }
+    ],
+    "version": "1.0"
+  },
+  "level": "endpoint",
+  "systems": {
+    "ai": {
+      "available": false,
+      "reason": "select a completed scan of this target"
+    },
+    "zap": {
+      "available": true,
+      "confusion": {
+        "duplicates": 8,
+        "excluded": 0,
+        "fn": 4,
+        "fn_untested": 2,
+        "fp": 0,
+        "tn": 2,
+        "tp": 2,
+        "untested_negatives": 0,
+        "unverified": 0
+      },
+      "coverage": {
+        "assumption": "ZAP passive coverage = observed endpoints x categories ['API3:2023', 'API8:2023'].",
+        "executed": 7,
+        "failed": [],
+        "not_executed": [],
+        "planned": 7,
+        "units": [
+          {
+            "category": "API3:2023",
+            "endpoint": "/api/Products/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/api/Users/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/ftp",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/rest/admin/application-version",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/rest/basket/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/rest/languages",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API3:2023",
+            "endpoint": "/rest/products/search",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/api/Products/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/api/Users/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/ftp",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/rest/admin/application-version",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/rest/basket/{id}",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/rest/languages",
+            "method": "GET",
+            "parameter": null
+          },
+          {
+            "category": "API8:2023",
+            "endpoint": "/rest/products/search",
+            "method": "GET",
+            "parameter": null
+          }
+        ]
+      },
+      "detections": [
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/api/Products/{id}",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "TP",
+          "parameter": null,
+          "source_ids": [
+            "Z04"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10038",
+          "cwe": [
+            693
+          ],
+          "endpoint": "/api/Users/{id}",
+          "evidence": [],
+          "label": "Content Security Policy (CSP) Header Not Set",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "TP",
+          "parameter": null,
+          "source_ids": [
+            "Z01"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-06",
+          "zap_plugins": [
+            10038
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/api/Users/{id}",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z05"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10038",
+          "cwe": [
+            693
+          ],
+          "endpoint": "/ftp",
+          "evidence": [],
+          "label": "Content Security Policy (CSP) Header Not Set",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z02"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-06",
+          "zap_plugins": [
+            10038
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/ftp",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z06"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/rest/admin/application-version",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z07"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10038",
+          "cwe": [
+            693
+          ],
+          "endpoint": "/rest/basket/{id}",
+          "evidence": [],
+          "label": "Content Security Policy (CSP) Header Not Set",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z03"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-06",
+          "zap_plugins": [
+            10038
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/rest/basket/{id}",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z08"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/rest/languages",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z09"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        },
+        {
+          "category": "API8:2023",
+          "check": "zap:10098",
+          "cwe": [
+            264
+          ],
+          "endpoint": "/rest/products/search",
+          "evidence": [
+            "zap:d53b5061136f"
+          ],
+          "label": "Cross-Domain Misconfiguration",
+          "method": "GET",
+          "occurrences": 1,
+          "outcome": "duplicate",
+          "parameter": null,
+          "source_ids": [
+            "Z10"
+          ],
+          "system": "zap",
+          "techniques": [],
+          "unit_id": "JS-04",
+          "zap_plugins": [
+            10098
+          ]
+        }
+      ],
+      "duration_s": 21.43,
+      "excluded": [],
+      "mode": "passive",
+      "per_category": {
+        "API1:2023": {
+          "duplicates": 0,
+          "excluded": 0,
+          "f1": null,
+          "fn": 1,
+          "fn_untested": 1,
+          "fp": 0,
+          "precision": null,
+          "recall": 0.0,
+          "recall_on_tested": null,
+          "specificity": null,
+          "tn": 0,
+          "tp": 0,
+          "untested_negatives": 0,
+          "unverified": 0
+        },
+        "API8:2023": {
+          "duplicates": 8,
+          "excluded": 0,
+          "f1": 0.5714285714285715,
+          "fn": 3,
+          "fn_untested": 1,
+          "fp": 0,
+          "precision": 1.0,
+          "recall": 0.4,
+          "recall_on_tested": 0.5,
+          "specificity": 1.0,
+          "tn": 2,
+          "tp": 2,
+          "untested_negatives": 0,
+          "unverified": 0
+        }
+      },
+      "provenance": "lab",
+      "raw_alerts": 10,
+      "run_id": "zap-06549d3620",
+      "scores": {
+        "f1": 0.5,
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "recall_on_tested": 0.5,
+        "specificity": 1.0
+      },
+      "units": [
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": false,
+          "unit_id": "JS-01"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": true,
+          "unit_id": "JS-02"
+        },
+        {
+          "category": "API1:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": false,
+          "unit_id": "JS-03"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [
+            "API8:2023|GET|/api/Products/{id}|None|zap:10098",
+            "API8:2023|GET|/api/Users/{id}|None|zap:10098",
+            "API8:2023|GET|/ftp|None|zap:10098",
+            "API8:2023|GET|/rest/admin/application-version|None|zap:10098",
+            "API8:2023|GET|/rest/basket/{id}|None|zap:10098",
+            "API8:2023|GET|/rest/languages|None|zap:10098",
+            "API8:2023|GET|/rest/products/search|None|zap:10098"
+          ],
+          "kind": "vulnerability",
+          "outcome": "TP",
+          "tested": true,
+          "unit_id": "JS-04"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "vulnerability",
+          "outcome": "FN",
+          "tested": true,
+          "unit_id": "JS-05"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [
+            "API8:2023|GET|/api/Users/{id}|None|zap:10038",
+            "API8:2023|GET|/ftp|None|zap:10038",
+            "API8:2023|GET|/rest/basket/{id}|None|zap:10038"
+          ],
+          "kind": "vulnerability",
+          "outcome": "TP",
+          "tested": true,
+          "unit_id": "JS-06"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "TN",
+          "tested": true,
+          "unit_id": "JS-N01"
+        },
+        {
+          "category": "API8:2023",
+          "detections": [],
+          "kind": "negative_control",
+          "outcome": "TN",
+          "tested": true,
+          "unit_id": "JS-N02"
+        }
+      ]
+    }
+  },
+  "target_id": "juice-shop",
+  "verified_only": false
+}

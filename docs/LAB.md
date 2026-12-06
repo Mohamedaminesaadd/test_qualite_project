@@ -54,11 +54,12 @@ flowchart LR
 |---|---|---|---|---|---|
 | `juice-shop` | `bkimminich/juice-shop` (digest-pinned) | lab | via portal `127.0.0.1:3100` | none (ephemeral) | `/rest/admin/application-version` |
 | `dvwa` | `vulnerables/web-dvwa` (digest-pinned) | lab | via portal `127.0.0.1:4280` | none (ephemeral) | `/login.php` |
+| `library-lab` | `python:3.12-slim` (digest-pinned) + `infra/lab/library_api.py` | lab | via portal `127.0.0.1:3200` | none (ephemeral) | `/api/books` |
 | `canary` | `python:3.12-slim` (digest-pinned) | lab | none | none | HTTP 200 |
 | `zap` | `ghcr.io/zaproxy/zaproxy` 2.17.1 (digest-pinned) | lab, zapnet | via portal `127.0.0.1:8090` | none (ephemeral) | `core/view/version` with the API key |
 | `postgres` | `postgres:16` (digest-pinned) | core | none | `pgdata` | `pg_isready` |
 | `api` | `aisec-api:dev` (built, no CrewAI) | core, zapnet, llm | via portal `127.0.0.1:8088` | `api-data` (audit log) | `/health` |
-| `worker` | `aisec-worker:dev` (built, CrewAI) | core, llm | none | none (state in PostgreSQL) | database reachable |
+| `worker` | `aisec-worker:dev` (built, CrewAI) | core, llm | none | none (state in PostgreSQL) | database reachable (`python -m aisec_api.healthcheck`) |
 | `portal` | `nginx` 1.30.8 alpine (digest-pinned) | edge, lab, zapnet, core | `127.0.0.1:{3100,4280,8090,8088}` | none | `/healthz` (container-local) |
 | Ollama | on the host (systemd) | n/a | host `:11434` | host | `GET /ready` of the backend |
 
@@ -87,7 +88,8 @@ flowchart LR
 ## 2. One-time setup
 
 ```bash
-# Secrets (ZAP API key, backend bearer token, PostgreSQL password) in infra/secrets/ (git-ignored)
+# Secrets (ZAP API key, backend bearer token, PostgreSQL password, Library lab synthetic accounts)
+# in infra/secrets/ (git-ignored)
 infra/scripts/init-secrets.sh
 
 # Pull the images and build the backend image
@@ -140,8 +142,9 @@ Entry points on the host (all `127.0.0.1`):
 |---|---|
 | <http://127.0.0.1:3100> | Juice Shop |
 | <http://127.0.0.1:4280> | DVWA (first visit: `/setup.php` → *Create / Reset Database*, then log in as `admin` / `password`) |
+| <http://127.0.0.1:3200/api/books> | Library lab (deliberately vulnerable API with a documented set of weaknesses; synthetic accounts in `infra/secrets/library_lab_users.json`) |
 | `http://127.0.0.1:8090` | ZAP API (header `X-ZAP-API-Key`) and ZAP proxy |
-| `http://127.0.0.1:8088` | Backend (`Authorization: Bearer $(cat infra/secrets/api_token.txt)`) |
+| `http://127.0.0.1:8088` | Platform UI (sign in with a token) and REST API (`Authorization: Bearer $(cat infra/secrets/api_token.txt)`) |
 
 ## 4. OWASP ZAP integration
 
@@ -217,11 +220,35 @@ The same flow through the backend:
 ```bash
 TOKEN=$(cat infra/secrets/api_token.txt)
 curl -s http://127.0.0.1:8088/ready
-curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8088/zap/targets/juice-shop/passive-scan \
+curl -s -H "Authorization: Bearer $TOKEN" -X POST http://127.0.0.1:8088/api/v1/zap/targets/juice-shop/passive-scan \
      -H 'Content-Type: application/json' -d '{"paths": ["/", "/rest/languages", "http://169.254.169.254/"]}'
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/zap/targets/juice-shop/alerts
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/zap/targets/juice-shop/runs
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/api/v1/zap/targets/juice-shop/alerts
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8088/api/v1/zap/targets/juice-shop/runs
 ```
+
+## 6b. Laboratory execution (reviewed override)
+
+`infra/compose.lab-execution.yml` is the separately reviewed configuration that lets approved
+scans execute against the Library lab. It changes **only the worker**:
+* network: `zapnet` only (`10.77.2.40`). The worker can reach nothing in the lab except ZAP's
+  proxy (`ZAP_PROXY_URL=http://10.77.2.20:8080`), and ZAP only forwards in-scope URLs;
+* `LAB_EXECUTION_ENABLED` from the environment, default `false`;
+* the self-test attestation, bind-mounted read-only from
+  `backend/services/worker/out/security/` (the stack refuses to start if the file is missing);
+* secrets: `credential_vault_key` (Fernet, created by `init-secrets.sh`) and
+  `library_lab_users`;
+* volume `worker-data` for the audit log and the encrypted vault.
+
+```bash
+make security-selftest
+LAB_EXECUTION_ENABLED=true make lab-exec-up      # recreates the worker with the override
+make lab-exec-accounts                           # synthetic accounts -> encrypted vault
+make lab-verify                                  # isolation probes in this layout (table in §7)
+make lab-exec-down                               # default worker again (no route to the lab)
+```
+
+`tests/security/test_docker_isolation.py` checks that the override changes nothing but the
+worker and is valid compose.
 
 ## 7. Verifying that nothing escapes the lab
 
@@ -237,6 +264,7 @@ For every service, the script runs a throwaway `alpine` container **inside that 
 | zap | internet, DNS, host, LAN, PostgreSQL, backend | `juice-shop.lab:3000` |
 | api | internet, DNS, LAN, lab targets directly | host Ollama, PostgreSQL, ZAP API |
 | worker (CrewAI) | internet, DNS, LAN, lab targets, ZAP | host Ollama, PostgreSQL |
+| worker with the lab-execution override | lab targets directly, the backend on `zapnet`; through the proxy: `example.com`, host Ollama | ZAP proxy; through the proxy: `library.lab:8080/api/books` |
 | postgres, portal | internet; PostgreSQL also cannot reach the lab | the portal's forwarding targets |
 | host | published ports on anything but `127.0.0.1`, access through the LAN address | `127.0.0.1:3100` |
 | ZAP proxy | `example.com`, `1.1.1.1`, metadata, host Ollama (LAN and gateway), PostgreSQL, backend, docker0 | `juice-shop.lab:3000` |

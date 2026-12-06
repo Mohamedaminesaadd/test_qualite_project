@@ -27,6 +27,9 @@
 # Rules checked by tests/security/test_docker_isolation.py and, on the running lab, by
 # infra/scripts/verify-lab-isolation.sh.
 
+
+# le harding consiste a reduire les possiblities d'exploitation d'une container en suppriment les privilege ne sont pas utilse 
+
 name: aisec
 
 x-hardening: &hardening
@@ -268,12 +271,21 @@ services:
       ZAP_ACTIVE_SCAN_CONFIG_PATH: /app/policies/zap-active-scan.yaml
       LAB_EXECUTION_ENABLED: "false"
       SCAN_WORKER: external            # CrewAI runs in the worker service, never in a request
+      FRONTEND_DIR: /app/frontend      # compiled UI (make frontend), served same-origin
+      EVALUATION_DIR: /app/evaluation  # ground truth, specs and verification records
       LOG_FORMAT: json
     secrets: [api_token, zap_api_key, postgres_password]
     # Applies the Alembic migrations, then serves on the core address only.
     command: ["sh", "-c", "alembic -c /app/alembic.ini upgrade head && exec uvicorn aisec_api.main:app --host 10.77.1.30 --port 8000 --no-server-header --no-proxy-headers"]
     volumes:
       - ../policies:/app/policies:ro
+      - ../evaluation:/app/evaluation:ro
+      - type: bind                     # run `make frontend` first (fails instead of creating it)
+        source: ../frontend/dist
+        target: /app/frontend
+        read_only: true
+        bind:
+          create_host_path: false
       - api-data:/app/out
     depends_on:
       postgres:
@@ -324,7 +336,7 @@ services:
       api:
         condition: service_healthy   # migrations applied
     healthcheck:
-      test: ["CMD", "aisec-scan-worker", "--healthcheck"]
+      test: ["CMD", "python", "-m", "aisec_api.healthcheck"]  # light: no CrewAI import
       interval: 30s
       timeout: 10s
       retries: 5

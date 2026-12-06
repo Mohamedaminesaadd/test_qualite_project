@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -22,7 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from aisec_api.db.models import Role
 from aisec_api.db.session import Database
 from aisec_api.deps import request_id_for
-from aisec_api.routers import v1, zap
+from aisec_api.routers import insights, v1, zap
 from aisec_api.security import audit
 from aisec_api.security.auth import ensure_user, issue_token
 from aisec_api.services.errors import ApiError
@@ -60,6 +61,7 @@ def create_app(
 
         registry = load_registry(settings) if registry_path else TargetRegistry()
         app.state.registry, app.state.registry_path = registry, registry_path
+        app.state.evaluation_dir = api_settings.evaluation_path()
         app.state.api_settings, app.state.settings = api_settings, settings
         app.state.zap_controller = zap_controller or (
             lambda: build_zap_controller(settings, registry=registry)
@@ -106,6 +108,14 @@ def create_app(
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        # The user interface is same-origin, compiled, and needs no inline script or style.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'none'"
+        )
         return response
 
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -168,7 +178,33 @@ def create_app(
 
     app.include_router(v1.router)
     app.include_router(zap.router)
+    app.include_router(insights.router)
+    _mount_frontend(app, api_settings.frontend_path())
     return app
+
+
+def _mount_frontend(app: FastAPI, folder: Path | None) -> None:
+    """Serve the compiled user interface (frontend/dist) with a single-page-app fallback."""
+    if folder is None or not (folder / "index.html").is_file():
+        return
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    if (folder / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=folder / "assets"), name="assets")
+    index = folder / "index.html"
+    reserved = ("api/", "health", "ready", "openapi.json", "assets/")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path.startswith(reserved):
+            from fastapi import HTTPException
+
+            raise HTTPException(404)
+        candidate = (folder / path).resolve()
+        if path and candidate.is_file() and folder.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 def _ollama_version(settings: Settings) -> Callable[[], str]:

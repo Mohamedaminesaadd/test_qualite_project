@@ -1,0 +1,35 @@
+{
+  "ai": {
+    "provenance": null,
+    "scan_id": null
+  },
+  "experiment_id": "20261203T061456Z-library-lab",
+  "files": {
+    "evaluation.json": "67169392ec3942519cb6e79456b78c5b82fbbc16962cdf8e9d12f9a8bff1b946",
+    "ground-truth.yaml": "88b45e02e52be4a501a1dad8c1b7f5c6cb55716041343545bc4302d4269c6739",
+    "specification.yaml": "28934a9d5144cbe57cb848c9b256d2712b0136158a0bfde0a75ec10051896128",
+    "verification/library-lab-v1/20261203T054909Z-passive.json": "f3527b0e4450be938903f66e47755543206e18f2307876ef86e8353bc00b2d84",
+    "verification/library-lab-v1/20261203T055328Z-passive.json": "42d2f4feae1953b73f4484e4b04d9c5e46b35287ef9af0c5cd72298859f45b82",
+    "zap-run.json": "4b10c9174f2abe4ed3ea34f11d0aec0f9e8d6c834b7573091d5411625a09070d"
+  },
+  "ground_truth": {
+    "completeness": "complete",
+    "id": "library-lab-v1",
+    "sha256": "88b45e02e52be4a501a1dad8c1b7f5c6cb55716041343545bc4302d4269c6739",
+    "version": "1.1"
+  },
+  "note": "ZAP passive baseline; AI column pending a completed lab scan",
+  "parameters": {
+    "level": "endpoint",
+    "verified_only": false
+  },
+  "recompute": "python infra/scripts/experiment.py recompute evaluation/experiments/20261203T061456Z-library-lab",
+  "recorded_at": "2026-12-03T06:14:56.335872+00:00",
+  "simulated": false,
+  "target_id": "library-lab",
+  "zap": {
+    "mode": "safe",
+    "run_id": "zap-ce60a5a31b",
+    "version": "2.17.1"
+  }
+}

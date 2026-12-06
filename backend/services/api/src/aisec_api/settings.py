@@ -19,6 +19,15 @@ def _read_secret(value: SecretStr | None, path: Path | None) -> SecretStr | None
     return None
 
 
+def _nearest(relative: str, marker: str) -> Path | None:
+    for start in (Path.cwd(), Path(__file__).resolve().parent):
+        for directory in (start, *start.parents):
+            candidate = directory / relative
+            if (candidate / marker).exists():
+                return candidate
+    return None
+
+
 class ApiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="", extra="ignore")
 
@@ -50,6 +59,19 @@ class ApiSettings(BaseSettings):
         default=True, description="Register the simulated mock-library target for demonstrations."
     )
     passive_scan_max_items: int = Field(default=50, ge=1, le=50)
+    evaluation_dir: Path | None = Field(
+        default=None, description="Ground truth and specs (default: nearest evaluation/ folder)."
+    )
+    frontend_dir: Path | None = Field(
+        default=None, description="Compiled user interface (default: nearest frontend/dist)."
+    )
+
+    def evaluation_path(self) -> Path | None:
+        return self.evaluation_dir or _nearest("evaluation", "ground-truth")
+
+    def frontend_path(self) -> Path | None:
+        return self.frontend_dir or _nearest("frontend/dist", "index.html")
+
     spec_max_bytes: int = Field(default=2_000_000, ge=1_000, le=20_000_000)
 
     def token(self) -> SecretStr | None:

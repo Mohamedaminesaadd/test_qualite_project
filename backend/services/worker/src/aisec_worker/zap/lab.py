@@ -263,13 +263,18 @@ class ZapLabController:
     # -- passive scan ------------------------------------------------------------------------
 
     def passive_scan(
-        self, target_id: str, items: Sequence[str], *, scan_id: str
+        self, target_id: str, items: Sequence[str], *, scan_id: str, fresh_session: bool = False
     ) -> PassiveScanReport:
         started = self.clock()
         target = self.registry.get(target_id)
         if len(items) > MAX_ITEMS:
             raise ZapError(f"at most {MAX_ITEMS} URLs per passive scan")
         self.enforce_safe_mode()
+        if fresh_session:  # alerts then come from this run's traffic only (contexts are rebuilt)
+            self.client.call("core", "action", "newSession", overwrite=True)
+            self.audit.record(
+                "zap.new_session", outcome="info", scan_id=scan_id, target_id=target_id
+            )
         self.ensure_context(target_id)
         self.client.call("pscan", "action", "setEnabled", enabled=True)
         self.client.call("pscan", "action", "setScanOnlyInScope", onlyInScope=True)

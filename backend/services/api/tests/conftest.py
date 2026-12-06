@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -208,9 +209,16 @@ class Lab:
 def make_lab(clean_db: str) -> Iterator[Callable[..., Lab]]:
     opened: list[TestClient] = []
 
-    def _make(*, separate_approver: bool = True, brain: MockCrewBrain | None = None) -> Lab:
+    def _make(
+        *,
+        separate_approver: bool = True,
+        brain: MockCrewBrain | None = None,
+        settings_update: dict[str, Any] | None = None,
+        lab_transport: httpx.BaseTransport | None = None,
+    ) -> Lab:
         settings = load_settings(ollama=OllamaSettings(model="scripted:test")).model_copy(
             update={"lab_targets_path": REPO / "policies" / "lab-targets.yaml"}
+            | (settings_update or {})
         )
         api_settings = ApiSettings(
             database_url=clean_db,
@@ -249,7 +257,11 @@ def make_lab(clean_db: str) -> Iterator[Callable[..., Lab]]:
                 expected_sha256=None,
             ),
             worker_factory=lambda database: ScanWorker(
-                database, settings=settings, runner_factory=runner_factory, poll_interval_s=0.05
+                database,
+                settings=settings,
+                runner_factory=runner_factory,
+                poll_interval_s=0.05,
+                lab_transport=lab_transport,
             ),
             ollama_version=lambda: "0.16.2",
         )

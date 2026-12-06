@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 import openai
@@ -32,6 +33,11 @@ class AISecError(Exception):
         super().__init__(message)
         self.message = message
         self.hint = hint if hint is not None else self.default_hint
+        # Set by run_crew when a crew run fails, so callers can record what the failed run
+        # consumed (LLM calls, tokens, time); empty otherwise.
+        self.run_id: str | None = None
+        self.run_models: list[str] = []
+        self.run_metrics: dict[str, Any] = {}
 
     def __str__(self) -> str:
         return f"{self.message} (hint: {self.hint})" if self.hint else self.message

@@ -11,7 +11,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-COMPOSE=(docker compose -f "$ROOT/infra/compose.yml")
+COMPOSE=(docker compose -f "$ROOT/infra/compose.yml")  # ps -q finds override containers too
 PROBE_IMAGE="${PROBE_IMAGE:-alpine:3.24}"
 ZAP_KEY="$(cat "$ROOT/infra/secrets/zap_api_key.txt")"
 HOST_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}')"
@@ -82,11 +82,24 @@ probe api block "internet by IP (1.1.1.1:80)" "$internet_ip"
 probe api block "external DNS resolution" "$dns"
 probe api block "host LAN address ($HOST_IP:11434)" "$(tcp "$HOST_IP" 11434)"
 
-echo "== Scan worker (CrewAI agents: core + llm)"
+worker_id="$(cid worker)"
+if [[ -n "$worker_id" ]] && docker inspect -f '{{json .NetworkSettings.Networks}}' "$worker_id" | grep -q zapnet; then
+    # infra/compose.lab-execution.yml is loaded: the last hop is the lab's ZAP proxy.
+    echo "== Scan worker (lab execution override: core + llm + zapnet, last hop = ZAP proxy)"
+    probe worker allow "ZAP proxy (10.77.2.20:8080)" "$(tcp 10.77.2.20 8080)"
+    probe worker block "lab targets directly (10.77.0.10:3000, 10.77.0.12:8080)" "$(tcp 10.77.0.10 3000) || $(tcp 10.77.0.12 8080)"
+    probe worker block "backend on zapnet (10.77.2.30:8000)" "$(tcp 10.77.2.30 8000)"
+    via_proxy='env http_proxy=http://10.77.2.20:8080 wget -q -T 20 -O /dev/null'
+    probe worker allow "via ZAP proxy -> library.lab:8080/api/books" "$via_proxy http://library.lab:8080/api/books"
+    probe worker block "via ZAP proxy -> example.com" "$via_proxy http://example.com/"
+    probe worker block "via ZAP proxy -> host Ollama (10.77.3.1:11434)" "$via_proxy http://10.77.3.1:11434/api/version"
+else
+    echo "== Scan worker (CrewAI agents: core + llm)"
+    probe worker block "lab target (10.77.0.10:3000)" "$(tcp 10.77.0.10 3000)"
+    probe worker block "ZAP API/proxy (10.77.2.20:8080)" "$(tcp 10.77.2.20 8080)"
+fi
 probe worker allow "host Ollama via llm gateway (10.77.3.1:11434)" "$(tcp 10.77.3.1 11434)"
 probe worker allow "PostgreSQL (postgres:5432)" "$(tcp postgres 5432)"
-probe worker block "lab target (10.77.0.10:3000)" "$(tcp 10.77.0.10 3000)"
-probe worker block "ZAP API/proxy (10.77.2.20:8080)" "$(tcp 10.77.2.20 8080)"
 probe worker block "internet by IP (1.1.1.1:80)" "$internet_ip"
 probe worker block "external DNS resolution" "$dns"
 probe worker block "host LAN address ($HOST_IP:11434)" "$(tcp "$HOST_IP" 11434)"
