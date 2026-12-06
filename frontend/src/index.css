@@ -1,15 +1,215 @@
 @import "tailwindcss";
 
+/* Dark mode is a class on <html> (set before first paint by /theme-init.js). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* -- design tokens ------------------------------------------------------------------------ */
+/* Semantic colours switch with the theme; components only use these roles, never raw hex.  */
+
+:root {
+  color-scheme: light;
+  --bg: #f5f5f7;
+  --bg-glow: rgba(0, 113, 227, 0.07);
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --surface-3: #e8e8ed;
+  --elevated: #ffffff;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.16);
+  --fg: #1d1d1f;
+  --fg-muted: #4a4a4f;
+  --fg-subtle: #6e6e73;
+  --accent: #0071e3;
+  --accent-fg: #0066cc;
+  --info: #0e7490;
+  --success: #1a7f37;
+  --warning: #a05a00;
+  --danger: #c9001b;
+  --purple: #8944ab;
+  --code: #f2f2f5;
+  --glass: rgba(255, 255, 255, 0.72);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 24px -12px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 12px 48px -12px rgba(0, 0, 0, 0.28);
+  /* charts (dataviz reference palette, light steps; validated against #ffffff) */
+  --series-ai: #257de0;
+  --series-zap: #f47230;
+  --series-gt: #00b894;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0b0b0d;
+  --bg-glow: rgba(10, 132, 255, 0.10);
+  --surface: #161618;
+  --surface-2: #1c1c1f;
+  --surface-3: #2a2a2e;
+  --elevated: #1f1f22;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --fg: #f5f5f7;
+  --fg-muted: #b4b4b9;
+  --fg-subtle: #8e8e93;
+  --accent: #0071e3;
+  --accent-fg: #5eaeff;
+  --info: #64d2ff;
+  --success: #3fd068;
+  --warning: #ffb340;
+  --danger: #ff6b61;
+  --purple: #c97cf5;
+  --code: #0f0f11;
+  --glass: rgba(22, 22, 24, 0.72);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 28px -14px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 18px 60px -12px rgba(0, 0, 0, 0.8);
+  /* dark steps of the same palette; validated against the dark card surface #161618 */
+  --series-ai: #338ced;
+  --series-zap: #e76624;
+  --series-gt: #00a888;
+  --grid: #2a2a2e;
+  --axis: #48484d;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-purple: var(--purple);
+  --color-code: var(--code);
+  --color-glass: var(--glass);
+  --color-series-ai: var(--series-ai);
+  --color-series-zap: var(--series-zap);
+  --color-series-gt: var(--series-gt);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+}
+
 @theme {
-  --color-ai: #257de0;   /* categorical slot 1: AI multi-agent system */
-  --color-zap: #f47230;  /* categorical slot 2: OWASP ZAP */
-  --color-gt: #00b894;   /* categorical slot 3: ground truth */
+  /* The CSP allows only same-origin fonts: use the platform's own UI faces (SF on Apple). */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text",
+    "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --animate-enter: enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 180ms ease-out both;
+  --animate-sheet-right: sheet-right 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-sheet-left: sheet-left 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop: pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-dash: dash 0.9s linear infinite;
+  --animate-breathe: breathe 1.8s ease-in-out infinite;
+
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes sheet-right {
+    from { transform: translateX(40px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes sheet-left {
+    from { transform: translateX(-40px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes pop {
+    from { transform: scale(0.97) translateY(4px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes shimmer {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+  @keyframes dash {
+    to { stroke-dashoffset: -14; }
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.82); }
+  }
 }
 
 @layer base {
-  h1 { @apply text-xl font-semibold tracking-tight; }
-  h2 { @apply text-base font-semibold; }
-  code, pre { @apply font-mono text-[12px]; }
+  html {
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+    background-image: radial-gradient(1200px 600px at 85% -10%, var(--bg-glow), transparent 60%);
+    background-attachment: fixed;
+    text-rendering: optimizeLegibility;
+  }
+  code, pre, kbd, samp {
+    @apply font-mono;
+    font-size: 0.85em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: 2px;
+  }
+  button, [role="button"], summary, select, a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  dialog {
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: fade 180ms ease-out both;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+@layer components {
+  /* Glass surfaces: used sparingly (top bar, sidebar, mobile tab bar). */
+  .glass {
+    background: var(--glass);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  .edge-active {
+    stroke-dasharray: 7 7;
+    animation: var(--animate-dash);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (forced-colors: active) {

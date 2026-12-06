@@ -19,6 +19,7 @@ export interface Me {
 
 export interface SpecSummary {
   id: number;
+  sha256?: string;
   name: string;
   title: string;
   operation_count: number;
@@ -61,6 +62,8 @@ export interface Endpoint {
 export interface Specification {
   id: number;
   target_id: string;
+  sha256?: string;
+  size_bytes?: number;
   name: string;
   title: string;
   api_version: string;
@@ -163,6 +166,8 @@ export interface Workflow {
 
 export interface AgentRun {
   id: number;
+  input_sha256?: string;
+  output?: Record<string, unknown> | null;
   stage: string | null;
   unit: string | null;
   agent_key: string;
@@ -409,4 +414,88 @@ export interface Report {
     summary: Record<string, unknown>;
     computed_at: string;
   } | null;
+}
+
+export interface AuditLog {
+  id: number;
+  created_at: string;
+  actor: string;
+  actor_role: string | null;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  outcome: string;
+  details: Record<string, unknown>;
+  request_id: string | null;
+  hash: string;
+}
+
+export interface AuditVerification {
+  ok: boolean;
+  rows: number;
+  message: string;
+}
+
+/** GET /ready (200 when ready, 503 with the same body when not). */
+export interface Readiness {
+  ready: boolean;
+  checks: { database?: boolean; zap?: boolean; zap_mode?: string | null; ollama?: string | null; [k: string]: unknown };
+}
+
+export interface ZapTargetStatus {
+  target_id: string;
+  mode: string | null;
+  context: unknown;
+  passive_records_to_scan: number | null;
+  passive_scan_only_in_scope: boolean | null;
+  active_scans: unknown[];
+  spider_scans: unknown[];
+  alerts_for_target: number | null;
+  [k: string]: unknown;
+}
+
+/** GET /api/v1/scans/{id}/export: everything persisted about one scan. */
+export interface ScanExport {
+  scan: {
+    scan_id: string;
+    target_id: string | null;
+    status: ScanStatus;
+    phase: string;
+    execution_mode: string;
+    simulated: boolean;
+    created_by: string;
+    plan_sha256: string | null;
+    approved_by: string | null;
+  };
+  endpoints: { ref: string; method: string | null; path: string | null }[];
+  scenarios: {
+    ref: string;
+    endpoint_ref: string;
+    category: string;
+    technique_id: string;
+    auth_profile: string;
+    mutations: Record<string, unknown>[];
+    validation_status: string;
+    executable: boolean;
+    priority: string;
+  }[];
+  test_results: {
+    test_ref: string;
+    endpoint_ref: string;
+    status_code: number | null;
+    latency_ms: number | null;
+    signals: Record<string, unknown>[];
+    simulated: boolean;
+  }[];
+  evidence: {
+    ref: string;
+    kind: string;
+    test_ref: string | null;
+    endpoint_ref: string | null;
+    status_code: number | null;
+    response_excerpt: string;
+    response_headers: Record<string, string>;
+    signals: Record<string, unknown>[];
+  }[];
+  vulnerabilities: Omit<Finding, "evidence">[];
 }

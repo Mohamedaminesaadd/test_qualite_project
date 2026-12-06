@@ -1,6 +1,7 @@
 import { CategoryBars, ConfusionMatrix, DurationBars, ScoreColumns, type SeriesKey } from "../components/charts";
 import { ScanPicker, TargetPicker, useSelectedScan, useSelectedTarget } from "../components/pickers";
-import { Badge, Card, Empty, ErrorBox, Loading, Notice, Page, Select, SimulatedBanner, StatusBadge, Table, Td } from "../components/ui";
+import { Icon } from "../components/icons";
+import { Badge, Card, Empty, ErrorBox, Loading, Mono, Notice, Page, Select, SimulatedBanner, StatusBadge, Table, Td } from "../components/ui";
 import { fmtDuration, fmtRatio } from "../format";
 import { useApi } from "../hooks";
 import { setQuery, useLocation } from "../router";
@@ -13,8 +14,9 @@ const SYSTEMS: { key: "ai" | "zap"; label: string }[] = [
 
 function Unavailable({ label, system }: { label: string; system: SystemEvaluation }) {
   return (
-    <div className="rounded-md border border-dashed border-zinc-300 p-3 text-sm text-zinc-600">
-      <strong>{label}:</strong> not available — {system.reason}
+    <div className="flex items-start gap-3 rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-fg-muted">
+      <Icon name="info" className="mt-0.5 size-4 shrink-0 text-fg-subtle" />
+      <span><strong className="font-semibold text-fg">{label}:</strong> not available. {system.reason}</span>
     </div>
   );
 }
@@ -39,7 +41,7 @@ export function MetricsTable({ ev }: { ev: TargetEvaluation }) {
     <Table head={["Metric", ...SYSTEMS.map((s) => s.label)]} dense>
       {rows.map(([label, get]) => (
         <tr key={label}>
-          <Td className="text-zinc-600">{label}</Td>
+          <Td className="text-fg-muted">{label}</Td>
           {SYSTEMS.map((s) => {
             const sys = ev.systems![s.key];
             return <Td key={s.key} className="tabular-nums">{sys.available ? get(sys) : "n/a"}</Td>;
@@ -67,7 +69,7 @@ export default function Comparison() {
   if (scanId) params.set("scan_id", scanId);
   if (verifiedOnly) params.set("verified_only", "true");
   const path = targetId ? `/api/v1/evaluation/targets/${encodeURIComponent(targetId)}?${params}` : null;
-  const { data: ev, error } = useApi<TargetEvaluation>(path);
+  const { data: ev, error, reload } = useApi<TargetEvaluation>(path);
   const sys = ev?.systems;
   const available = SYSTEMS.filter((s) => sys?.[s.key]?.available);
   const series = available.map((s) => s.key) as SeriesKey[];
@@ -75,22 +77,22 @@ export default function Comparison() {
 
   return (
     <Page title="AI vs ZAP Comparison"
-      subtitle="Both systems are scored against the target's ground truth, computed from stored results only (the latest ZAP run, and the selected completed scan). Duplicate alerts count once; untested units are never true negatives; undefined ratios are shown as n/a, never as 0.">
-      <div className="flex flex-wrap items-center gap-4">
+      subtitle="Both systems are scored against the target's ground truth, from stored results only (the latest ZAP run and the selected completed scan). Duplicate alerts count once, untested units are never true negatives, and undefined ratios show as n/a, never as 0.">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-card sm:p-4">
         <TargetPicker filter={(t: Target) => t.execution_mode === "lab"} />
         {targetId && <ScanPicker label="AI scan" targetId={targetId} statuses={["COMPLETED"]} />}
         <Select label="Matching level" value={level} onChange={(v) => setQuery("level", v)}>
           <option value="endpoint">category + endpoint</option>
           <option value="parameter">category + endpoint + parameter</option>
         </Select>
-        <label className="flex items-center gap-2 text-sm text-zinc-600">
-          <input type="checkbox" checked={verifiedOnly} onChange={(e) => setQuery("verified", e.target.checked ? "1" : null)} />
+        <label className="flex items-center gap-2 text-[13px] text-fg-muted">
+          <input type="checkbox" className="size-4 accent-accent" checked={verifiedOnly} onChange={(e) => setQuery("verified", e.target.checked ? "1" : null)} />
           verified ground truth only
         </label>
       </div>
-      <ErrorBox error={error} />
-      {targetId && !ev && !error && <Loading />}
-      {ev && !ev.available && <Empty>{ev.reason}</Empty>}
+      {error && <ErrorBox error={error} onRetry={reload} />}
+      {targetId && !ev && !error && <Card><Loading rows={5} /></Card>}
+      {ev && !ev.available && <Card><Empty icon="compare" title="No comparison yet">{ev.reason}</Empty></Card>}
       {ev?.available && sys && ev.ground_truth && (
         <>
           {aiSimulated && <SimulatedBanner text={sys.ai.notice ?? undefined} />}
@@ -103,7 +105,7 @@ export default function Comparison() {
 
           {available.length > 0 && (
             <div className="grid gap-4 xl:grid-cols-2">
-              <Card title="Precision, recall and F1">
+              <Card title="Precision, recall and F1" icon="gauge">
                 <ScoreColumns
                   series={series}
                   groups={(["precision", "recall", "f1"] as const).map((m) => ({
@@ -113,18 +115,18 @@ export default function Comparison() {
                   }))}
                 />
               </Card>
-              <Card title="Metrics (table view)"><MetricsTable ev={ev} /></Card>
+              <Card title="Metrics (table view)" icon="layers"><MetricsTable ev={ev} /></Card>
             </div>
           )}
 
           {available.length > 0 && (
-            <Card title="Confusion matrices">
+            <Card title="Confusion matrices" icon="compare">
               <div className="grid gap-6 md:grid-cols-2">
                 {available.map((s) => {
                   const c = sys[s.key].confusion!;
                   return (
                     <ConfusionMatrix key={s.key}
-                      title={<span className="flex items-center gap-2">{s.label}{s.key === "ai" && aiSimulated && <Badge tone="red">⚠ SIMULATED</Badge>}</span>}
+                      title={<span className="flex items-center gap-2">{s.label}{s.key === "ai" && aiSimulated && <Badge tone="red">SIMULATED</Badge>}</span>}
                       tp={c.tp} fp={c.fp} fn={c.fn} tn={c.tn}
                       footnote={`${c.fn_untested} FN never tested · ${c.untested_negatives} untested controls (not TN) · ${c.duplicates} duplicates · ${c.unverified} unverified · ${c.excluded} excluded`} />
                   );
@@ -134,7 +136,7 @@ export default function Comparison() {
           )}
 
           <div className="grid gap-4 xl:grid-cols-2">
-            <Card title="Vulnerability distribution by OWASP API category">
+            <Card title="Vulnerability distribution by OWASP API category" icon="bug">
               <CategoryBars
                 series={["gt", ...series]}
                 rows={Object.entries(ev.distribution ?? {}).sort().map(([cat, row]) => ({
@@ -142,9 +144,9 @@ export default function Comparison() {
                   values: { gt: row.ground_truth, ai: row.ai_detected, zap: row.zap_detected },
                 }))}
               />
-              <p className="mt-2 text-xs text-zinc-500">Detected = true positives per category (each ground-truth entry counted once).</p>
+              <p className="mt-2 text-[12.5px] text-fg-subtle">Detected = true positives per category (each ground-truth entry counted once).</p>
             </Card>
-            <Card title="Execution time">
+            <Card title="Execution time" icon="clock">
               <DurationBars
                 format={fmtDuration}
                 rows={SYSTEMS.map((s) => ({
@@ -156,20 +158,20 @@ export default function Comparison() {
                     : s.key === "zap" && sys.zap.available ? `${sys.zap.raw_alerts ?? 0} raw alerts` : undefined,
                 }))}
               />
-              <p className="mt-2 text-xs text-zinc-500">AI: sum of workflow stage durations (local CPU model). ZAP: wall-clock time of the passive run. Different work is measured; read together with coverage.</p>
+              <p className="mt-2 text-[12.5px] text-fg-subtle">AI: sum of workflow stage durations (local CPU model). ZAP: wall-clock time of the passive run. Different work is measured; read together with coverage.</p>
             </Card>
           </div>
 
           <Card title={`Ground truth ${ev.ground_truth.id} v${ev.ground_truth.version} (${ev.ground_truth.completeness})`}
-            actions={<code className="text-xs text-zinc-500">sha256 {ev.ground_truth.sha256.slice(0, 16)}…</code>}>
+            icon="shieldCheck" actions={<Mono className="text-fg-subtle">sha256 {ev.ground_truth.sha256.slice(0, 16)}…</Mono>}>
             <Table head={["Entry", "Kind", "Category", "Endpoint", "Verification", ...available.map((s) => s.label)]} dense>
               {ev.ground_truth.units.map((u) => (
                 <tr key={u.id}>
-                  <Td className="font-mono">{u.id}<div className="font-sans text-zinc-600">{u.title}</div></Td>
+                  <Td><Mono>{u.id}</Mono><div className="text-fg-muted">{u.title}</div></Td>
                   <Td>{u.kind === "vulnerability" ? <Badge tone="red">vulnerability</Badge> : <Badge tone="green">secure control</Badge>}</Td>
                   <Td>{u.category}</Td>
                   <Td className="font-mono">{u.method} {u.endpoint}{u.parameter ? ` [${u.parameter}]` : ""}</Td>
-                  <Td><StatusBadge status={u.verified ? "verified" : "not_verified"} /> <span className="text-zinc-500">{u.verification_kind}</span></Td>
+                  <Td><StatusBadge status={u.verified ? "verified" : "not_verified"} /> <span className="text-fg-subtle">{u.verification_kind}</span></Td>
                   {available.map((s) => {
                     const o = sys[s.key].units?.find((x) => x.unit_id === u.id);
                     const tone = o?.outcome === "TP" || o?.outcome === "TN" ? "green" : o?.outcome === "FN" || o?.outcome === "FP" ? "red" : "gray";
@@ -181,7 +183,7 @@ export default function Comparison() {
           </Card>
 
           {available.map((s) => (
-            <Card key={s.key} title={`${s.label}: normalized detections (${sys[s.key].detections?.length ?? 0})`}>
+            <Card key={s.key} icon="radar" title={`${s.label}: normalized detections (${sys[s.key].detections?.length ?? 0})`}>
               {sys[s.key].detections?.length ? (
                 <Table head={["Outcome", "Category", "Endpoint", "Parameter", "Label", "Occurrences", "Entry"]} dense>
                   {sys[s.key].detections!.map((d, i) => (
@@ -196,9 +198,9 @@ export default function Comparison() {
                     </tr>
                   ))}
                 </Table>
-              ) : <Empty>No detections.</Empty>}
+              ) : <Empty icon="radar">No detections.</Empty>}
               {sys[s.key].coverage && (
-                <p className="mt-2 text-xs text-zinc-500">Coverage: {sys[s.key].coverage!.executed} executed of {sys[s.key].coverage!.planned} planned. {sys[s.key].coverage!.assumption}</p>
+                <p className="mt-2 text-[12.5px] text-fg-subtle">Coverage: {sys[s.key].coverage!.executed} executed of {sys[s.key].coverage!.planned} planned. {sys[s.key].coverage!.assumption}</p>
               )}
             </Card>
           ))}

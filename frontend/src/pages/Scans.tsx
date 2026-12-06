@@ -1,102 +1,133 @@
-import { useState, type FormEvent } from "react";
-import { useMe } from "../App";
-import { api } from "../api";
-import { Button, Card, Empty, ErrorBox, Field, inputClass, Loading, ModeBadge, Notice, Page, Select, StatusBadge, Table, Td } from "../components/ui";
-import { fmtDate, fmtDuration, since } from "../format";
-import { useAction, useApi } from "../hooks";
+import { useEffect } from "react";
+import { enc } from "../api";
+import { Icon } from "../components/icons";
+import {
+  Button, Empty, ErrorBox, LinkButton, Loading, ModeBadge, Page, RelTime, Segmented, Select, StatusBadge,
+} from "../components/ui";
+import { useMe } from "../context";
+import { fmtDuration, humanize, since } from "../format";
+import { useApi } from "../hooks";
 import { Link, navigate, setQuery, useLocation } from "../router";
-import type { Scan, ScanList, ScanStatus, Target } from "../types";
+import type { Dashboard, Scan, ScanList, ScanStatus, Target } from "../types";
 
-const STATUSES: ScanStatus[] = ["PENDING", "RUNNING", "WAITING_FOR_APPROVAL", "COMPLETED", "FAILED", "CANCELLED"];
+const STATUSES: ScanStatus[] = ["RUNNING", "PENDING", "WAITING_FOR_APPROVAL", "COMPLETED", "FAILED", "CANCELLED"];
+const SHORT: Record<string, string> = { RUNNING: "Running", PENDING: "Pending", WAITING_FOR_APPROVAL: "Awaiting approval", COMPLETED: "Completed", FAILED: "Failed", CANCELLED: "Cancelled" };
+const PAGE = 25;
 
-function NewScan({ targets }: { targets: Target[] }) {
-  const { query } = useLocation();
-  const withSpecs = targets.filter((t) => t.specifications.length && t.active);
-  const [targetId, setTargetId] = useState(query.get("target") ?? withSpecs[0]?.target_id ?? "");
-  const target = withSpecs.find((t) => t.target_id === targetId);
-  const [specId, setSpecId] = useState(query.get("spec") ?? "");
-  const spec = target?.specifications.find((s) => String(s.id) === specId) ?? target?.specifications[0];
-  const [endpoints, setEndpoints] = useState(3);
-  const [tests, setTests] = useState(2);
-  const action = useAction(async () => {
-    const scan = await api<Scan>("/api/v1/scans", {
-      json: { target_id: targetId, specification_id: spec!.id, options: { campaign_max_endpoints: endpoints, campaign_tests_per_endpoint: tests } },
-    });
-    navigate(`/scans/${scan.scan_id}`);
-  });
-  const submit = (e: FormEvent) => { e.preventDefault(); void action.run(); };
-  if (!withSpecs.length) return <Empty>No target has a specification yet. <Link className="underline" to="/import">Import one</Link>.</Empty>;
-  return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="flex flex-wrap gap-4">
-        <Select label="Target" value={targetId} onChange={(v) => { setTargetId(v); setSpecId(""); }}>
-          {withSpecs.map((t) => <option key={t.target_id} value={t.target_id}>{t.name}{t.execution_mode === "simulated" ? " (SIMULATED)" : ""}</option>)}
-        </Select>
-        <Select label="Specification" value={String(spec?.id ?? "")} onChange={setSpecId}>
-          {target?.specifications.map((s) => <option key={s.id} value={s.id}>#{s.id} {s.title} ({s.operation_count} ops)</option>)}
-        </Select>
-        <Field label="Endpoints to test"><input type="number" min={1} max={10} value={endpoints} onChange={(e) => setEndpoints(Number(e.target.value))} className={`${inputClass} w-24`} /></Field>
-        <Field label="Tests per endpoint"><input type="number" min={1} max={5} value={tests} onChange={(e) => setTests(Number(e.target.value))} className={`${inputClass} w-24`} /></Field>
-      </div>
-      {target?.execution_mode === "simulated" ? (
-        <Notice>⚠ This target is SIMULATED: the agents run for real, but execution uses the mock lab and contacts no system. Results are demonstrations, never experimental results.</Notice>
-      ) : (
-        <Notice tone="blue">Planning (agents 1–4) starts now. No request is sent to <strong>{target?.name}</strong> before an approver signs the plan; execution also requires the lab execution gate (self-test attestation) to be open.</Notice>
-      )}
-      <ErrorBox error={action.error} />
-      <Button type="submit" tone="primary" disabled={action.busy || !spec}>{action.busy ? "Starting…" : "Start scan (planning)"}</Button>
-      <p className="text-xs text-zinc-500">With the local CPU model, each agent run takes several minutes; the page follows progress without blocking the API.</p>
-    </form>
-  );
+function Approval({ s }: { s: Scan }) {
+  if (s.approval_decision) return <StatusBadge status={s.approval_decision.decision} />;
+  if (s.status === "WAITING_FOR_APPROVAL") return <StatusBadge status="awaiting_human_approval" />;
+  return <span className="text-fg-subtle">—</span>;
+}
+
+function duration(s: Scan): string {
+  return s.started_at ? fmtDuration(since(s.started_at, s.finished_at)) : "—";
 }
 
 export default function Scans() {
   const me = useMe();
   const { query } = useLocation();
+  // Old links (/scans?target=…&spec=…) opened the creation form here: it is now its own page.
+  useEffect(() => {
+    if (query.get("spec")) navigate(`/scans/new${location.search}`, true);
+  }, [query]);
+
   const status = query.get("status") ?? "";
   const targetFilter = query.get("target_filter") ?? "";
-  const params = new URLSearchParams({ limit: "100" });
+  const page = Math.max(0, Number(query.get("page") ?? 0) || 0);
+  const params = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
   if (status) params.set("status", status);
   if (targetFilter) params.set("target_id", targetFilter);
   const scans = useApi<ScanList>(`/api/v1/scans?${params}`, 5000);
   const targets = useApi<Target[]>("/api/v1/targets");
-  const [creating, setCreating] = useState(Boolean(query.get("spec")));
+  const counts = useApi<Dashboard>("/api/v1/dashboard", 15000);
+  const by = counts.data?.scans.by_status;
+  const total = scans.data?.total ?? 0;
+  const items = scans.data?.items ?? [];
+  const from = total ? page * PAGE + 1 : 0, to = Math.min(total, (page + 1) * PAGE);
 
   return (
     <Page title="Security Scans"
-      subtitle="Each scan runs the seven-agent workflow: planning (agents 1–4), a deterministic policy gate, a human approval, then execution, analysis and reporting (agents 5–7). Open a scan to follow the workflow and to approve or reject its plan."
-      actions={me.can_start_scans && <Button tone="primary" onClick={() => setCreating(!creating)}>{creating ? "Close" : "New scan"}</Button>}>
-      {creating && targets.data && <Card title="New scan"><NewScan targets={targets.data} /></Card>}
-      <div className="flex flex-wrap gap-4">
-        <Select label="Status" value={status} onChange={(v) => setQuery("status", v)}>
-          <option value="">all</option>
-          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-        </Select>
-        <Select label="Target" value={targetFilter} onChange={(v) => setQuery("target_filter", v)}>
-          <option value="">all</option>
-          {targets.data?.map((t) => <option key={t.target_id} value={t.target_id}>{t.target_id}</option>)}
+      subtitle="Each scan runs the multi-agent workflow: planning by agents 1–4, a deterministic policy gate, a human approval, then execution, analysis and reporting by agents 5–7."
+      actions={me.can_start_scans && <LinkButton tone="primary" icon="plus" to="/scans/new">New scan</LinkButton>}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented label="Status" value={status || "all"} onChange={(v) => { setQuery("page", null); setQuery("status", v === "all" ? null : v); }}
+          options={[
+            { value: "all", label: "All", count: targetFilter ? undefined : counts.data?.scans.total },
+            ...STATUSES.map((s) => ({ value: s, label: SHORT[s], count: targetFilter ? undefined : by?.[s] })),
+          ]} />
+        <Select label="Target" value={targetFilter} onChange={(v) => { setQuery("page", null); setQuery("target_filter", v || null); }} className="sm:ml-auto">
+          <option value="">All targets</option>
+          {targets.data?.map((t) => <option key={t.target_id} value={t.target_id}>{t.name} ({t.target_id})</option>)}
         </Select>
       </div>
-      <ErrorBox error={scans.error} />
-      <Card title={`Scans (${scans.data?.total ?? "…"})`}>
-        {!scans.data ? <Loading /> : scans.data.items.length ? (
-          <Table head={["Scan", "Target", "Mode", "Status", "Phase", "Approval", "Findings", "Created", "Duration"]}>
-            {scans.data.items.map((s) => (
-              <tr key={s.scan_id} className="hover:bg-zinc-50">
-                <Td><Link className="font-mono text-xs text-blue-700 hover:underline" to={`/scans/${s.scan_id}`}>{s.scan_id}</Link></Td>
-                <Td>{s.target_id}</Td>
-                <Td><ModeBadge mode={s.execution_mode} /></Td>
-                <Td><StatusBadge status={s.status} />{s.cancel_requested && s.status === "RUNNING" && <span className="ml-1 text-xs text-zinc-500">cancelling</span>}</Td>
-                <Td className="text-zinc-600">{s.phase}</Td>
-                <Td>{s.approval_decision ? <StatusBadge status={s.approval_decision.decision} /> : s.status === "WAITING_FOR_APPROVAL" ? <StatusBadge status="awaiting_human_approval" /> : "—"}</Td>
-                <Td className="tabular-nums">{s.counts.vulnerabilities ?? "—"}</Td>
-                <Td className="whitespace-nowrap text-xs text-zinc-600">{fmtDate(s.created_at)}<br />{s.created_by}</Td>
-                <Td className="whitespace-nowrap tabular-nums">{fmtDuration(since(s.started_at, s.finished_at))}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>No scans match.</Empty>}
-      </Card>
+
+      {scans.error && <ErrorBox error={scans.error} onRetry={scans.reload} />}
+
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
+          <h2 className="text-[15px] font-semibold text-fg">{status ? SHORT[status] ?? humanize(status) : "All scans"}{targetFilter ? ` · ${targetFilter}` : ""}</h2>
+          <span className="flex items-center gap-2 text-[12.5px] text-fg-subtle">
+            {scans.loading && scans.data && <Icon name="refresh" className="size-3.5 animate-spin" />}
+            {scans.data ? `${from}–${to} of ${total}` : ""}
+          </span>
+        </header>
+        {!scans.data ? <div className="p-5"><Loading rows={5} /></div> : !items.length ? (
+          <div className="p-5">
+            <Empty icon="radar" title={status || targetFilter ? "No scan matches these filters" : "No scans yet"}
+              action={me.can_start_scans && !status && !targetFilter && <LinkButton tone="primary" icon="plus" to="/scans/new">Start a scan</LinkButton>}>
+              {status || targetFilter ? "Try another status or target." : "Import a specification for a target, then start a scan."}
+            </Empty>
+          </div>
+        ) : (
+          <>
+            {/* phones: cards */}
+            <ul className="divide-y divide-line md:hidden">
+              {items.map((s) => (
+                <li key={s.scan_id}>
+                  <Link to={`/scans/${enc(s.scan_id)}`} className="block px-4 py-3.5 active:bg-fg/[0.04]">
+                    <div className="flex items-center justify-between gap-2"><span className="truncate font-mono text-[13px] text-fg">{s.scan_id}</span><Icon name="chevronRight" className="size-4 text-fg-subtle" /></div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><StatusBadge status={s.status} /><ModeBadge mode={s.execution_mode} /></div>
+                    <div className="mt-1.5 text-[12.5px] text-fg-subtle">{s.target_id} · {s.created_by} · <RelTime value={s.created_at} /> · {s.counts.vulnerabilities ?? 0} findings</div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {/* larger screens: table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line text-[11.5px] tracking-wide text-fg-subtle uppercase">
+                  <tr>{["Scan", "Target", "Mode", "Status", "Phase", "Approval", "Findings", "Duration"].map((h) => <th key={h} className="px-4 py-2.5 font-medium whitespace-nowrap first:pl-5">{h}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {items.map((s) => (
+                    <tr key={s.scan_id} className="cursor-pointer transition hover:bg-fg/[0.03]" onClick={() => navigate(`/scans/${enc(s.scan_id)}`)}>
+                      <td className="px-4 py-3 pl-5">
+                        <Link to={`/scans/${enc(s.scan_id)}`} className="font-mono text-[13px] text-accent-fg hover:underline" onClick={(e) => e.stopPropagation()}>{s.scan_id}</Link>
+                        <div className="text-[12px] text-fg-subtle">{s.created_by} · <RelTime value={s.created_at} /></div>
+                      </td>
+                      <td className="px-4 py-3 text-fg">{s.target_id}</td>
+                      <td className="px-4 py-3"><ModeBadge mode={s.execution_mode} /></td>
+                      <td className="px-4 py-3"><StatusBadge status={s.status} />{s.cancel_requested && s.status === "RUNNING" && <div className="mt-1 text-[12px] text-fg-subtle">cancelling…</div>}</td>
+                      <td className="px-4 py-3 text-fg-muted">{humanize(s.phase)}</td>
+                      <td className="px-4 py-3"><Approval s={s} /></td>
+                      <td className="px-4 py-3 text-fg tabular-nums">{s.counts.vulnerabilities ?? "—"}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-fg-muted tabular-nums">{duration(s)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {total > PAGE && (
+              <footer className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">
+                <Button size="sm" icon="chevronLeft" disabled={page === 0} onClick={() => setQuery("page", page - 1 ? String(page - 1) : null)}>Newer</Button>
+                <span className="text-[12.5px] text-fg-subtle">Page {page + 1} of {Math.ceil(total / PAGE)}</span>
+                <Button size="sm" disabled={to >= total} onClick={() => setQuery("page", String(page + 1))}>Older<Icon name="chevronRight" className="size-4" /></Button>
+              </footer>
+            )}
+          </>
+        )}
+      </section>
     </Page>
   );
 }

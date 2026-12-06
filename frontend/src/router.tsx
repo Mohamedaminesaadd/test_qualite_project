@@ -1,5 +1,5 @@
 // A very small history router: the backend serves index.html for every UI path.
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
 const EVENT = "aisec:navigate";
 
@@ -11,17 +11,20 @@ export function navigate(to: string, replace = false): void {
   window.scrollTo(0, 0);
 }
 
+function subscribe(update: () => void): () => void {
+  window.addEventListener("popstate", update);
+  window.addEventListener(EVENT, update);
+  return () => {
+    window.removeEventListener("popstate", update);
+    window.removeEventListener(EVENT, update);
+  };
+}
+const snapshot = () => location.pathname + location.search;
+
+/** The current path and query. useSyncExternalStore re-reads the URL after subscribing, so a
+ * navigation made by a child's effect during the first render (a redirect) is never missed. */
 export function useLocation(): { path: string; query: URLSearchParams } {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const update = () => setTick((n) => n + 1);
-    window.addEventListener("popstate", update);
-    window.addEventListener(EVENT, update);
-    return () => {
-      window.removeEventListener("popstate", update);
-      window.removeEventListener(EVENT, update);
-    };
-  }, []);
+  useSyncExternalStore(subscribe, snapshot);
   return { path: location.pathname, query: new URLSearchParams(location.search) };
 }
 

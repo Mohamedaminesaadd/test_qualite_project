@@ -11,7 +11,12 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:8088", changeOrigin: false } },
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8088", changeOrigin: false },
+      // liveness and readiness probes (System Health page), served by the same backend
+      "/health": { target: "http://127.0.0.1:8088", changeOrigin: false },
+      "/ready": { target: "http://127.0.0.1:8088", changeOrigin: false },
+    },
   },
   preview: { host: "127.0.0.1", port: 4173 },
   build: { outDir: "dist", sourcemap: false, assetsInlineLimit: 0, chunkSizeWarningLimit: 800 },

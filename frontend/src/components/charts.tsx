@@ -1,20 +1,24 @@
-// Small SVG charts for the comparison dashboard. Validated palette (dataviz method):
-// AI = slot 1 #257de0, ZAP = slot 2 #f47230, ground truth = slot 3 #00b894 — all-pairs CVD
-// and normal-vision separation pass; orange and aqua are below 3:1 on white, so every
-// chart prints its values (direct labels) and each chart has a table next to it.
+// Small SVG charts for the comparison dashboard. Validated palette (dataviz method), slots
+// 1-3 of the reference palette with selected light and dark steps (index.css):
+// AI = #257de0 / #338ced, ZAP = #f47230 / #e76624, ground truth = #00b894 / #00a888.
+// All-pairs CVD and normal-vision separation pass in both modes; in light mode orange and
+// aqua are below 3:1 on white, so every chart prints its values (direct labels) and each
+// chart has a table next to it. Text uses the text inks, never the series colour.
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useTheme } from "../theme";
 
 export const SERIES = {
-  ai: { label: "AI multi-agent", color: "#257de0" },
-  zap: { label: "OWASP ZAP", color: "#f47230" },
-  gt: { label: "Ground truth", color: "#00b894" },
+  ai: { label: "AI multi-agent", fill: "fill-series-ai", bg: "bg-series-ai" },
+  zap: { label: "OWASP ZAP", fill: "fill-series-zap", bg: "bg-series-zap" },
+  gt: { label: "Ground truth", fill: "fill-series-gt", bg: "bg-series-gt" },
 } as const;
 export type SeriesKey = keyof typeof SERIES;
 
-const INK = "#191919";
-const INK_2 = "#666666";
-const GRID = "#e7e7e7";
+const INK = "fill-fg";
+const INK_2 = "fill-fg-subtle";
+// sequential blue ramp (reference palette); dark mode steps from the dark surface upward
 const SEQ = ["#f4f4f5", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac"];
+const SEQ_DARK = ["#26262a", "#0e3d7e", "#0f4a96", "#1757ac", "#1b64be", "#2370cd", "#338ced"];
 
 // -- hover / focus tooltip ---------------------------------------------------------------
 
@@ -32,7 +36,7 @@ function useTip() {
     setTip({ x, y, lines });
   };
   const view = tip && (
-    <div role="tooltip" className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800 shadow-md"
+    <div role="tooltip" className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-xl border border-line bg-elevated px-2.5 py-1.5 text-xs text-fg shadow-pop"
       style={{ left: tip.x, top: tip.y - 10 }}>
       {tip.lines.map((l, i) => <div key={i} className={i === 0 ? "font-semibold" : ""}>{l}</div>)}
     </div>
@@ -50,7 +54,7 @@ function hitProps(at: ReturnType<typeof useTip>["at"], hide: () => void, lines: 
     onMouseLeave: hide,
     onFocus: (e: { currentTarget: Element }) => at(e, lines),
     onBlur: hide,
-    className: "cursor-default outline-none focus-visible:stroke-zinc-900",
+    className: "cursor-default outline-none focus-visible:stroke-fg",
   };
 }
 
@@ -68,10 +72,10 @@ function barPath(x: number, y: number, w: number, h: number): string {
 
 export function Legend({ keys }: { keys: SeriesKey[] }) {
   return (
-    <div className="flex flex-wrap gap-4 text-xs text-zinc-600">
+    <div className="flex flex-wrap gap-4 text-xs text-fg-muted">
       {keys.map((k) => (
         <span key={k} className="inline-flex items-center gap-1.5">
-          <span className="viz-mark inline-block h-2.5 w-2.5 rounded-sm" style={{ background: SERIES[k].color }} />
+          <span className={`viz-mark inline-block h-2.5 w-2.5 rounded-sm ${SERIES[k].bg}`} />
           {SERIES[k].label}
         </span>
       ))}
@@ -98,8 +102,8 @@ export function ScoreColumns({ groups, series }: {
         <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ maxWidth: width * 1.6 }} role="group" aria-label="Precision, recall and F1 per system">
           {[0, 0.25, 0.5, 0.75, 1].map((t) => (
             <g key={t}>
-              <line x1={left} x2={width - 8} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
-              <text x={left - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill={INK_2}>{t.toFixed(2)}</text>
+              <line x1={left} x2={width - 8} y1={y(t)} y2={y(t)} className="stroke-grid" strokeWidth={1} />
+              <text x={left - 6} y={y(t) + 3} textAnchor="end" fontSize={10} className={INK_2}>{t.toFixed(2)}</text>
             </g>
           ))}
           {groups.map((g, gi) => {
@@ -112,20 +116,20 @@ export function ScoreColumns({ groups, series }: {
                   const lines = [`${SERIES[s].label} — ${g.label}`, v == null ? "not defined (no data)" : v.toFixed(3), ...(g.detail?.[s] ? [g.detail[s]!] : [])];
                   return (
                     <g key={s}>
-                      {v != null && v > 0 && <path className="viz-mark" d={columnPath(x, y(v), col, y(0) - y(v))} fill={SERIES[s].color} />}
-                      <text x={x + col / 2} y={v == null ? y(0) - 4 : y(v) - 4} textAnchor="middle" fontSize={10} fill={v == null ? INK_2 : INK} fontWeight={v == null ? 400 : 600}>
+                      {v != null && v > 0 && <path className={`viz-mark ${SERIES[s].fill}`} d={columnPath(x, y(v), col, y(0) - y(v))} />}
+                      <text x={x + col / 2} y={v == null ? y(0) - 4 : y(v) - 4} textAnchor="middle" fontSize={10} className={v == null ? INK_2 : INK} fontWeight={v == null ? 400 : 600}>
                         {v == null ? "n/a" : v.toFixed(2)}
                       </text>
-                      <text x={x + col / 2} y={y(0) + 12} textAnchor="middle" fontSize={9} fill={INK_2}>{s === "ai" ? "AI" : s === "zap" ? "ZAP" : "GT"}</text>
+                      <text x={x + col / 2} y={y(0) + 12} textAnchor="middle" fontSize={9} className={INK_2}>{s === "ai" ? "AI" : s === "zap" ? "ZAP" : "GT"}</text>
                       <rect x={x - 1} y={top} width={col + 2} height={plotH + 14} fill="transparent" {...hitProps(tip.at, tip.hide, lines)} />
                     </g>
                   );
                 })}
-                <text x={gx + groupW / 2} y={y(0) + 28} textAnchor="middle" fontSize={11} fill={INK}>{g.label}</text>
+                <text x={gx + groupW / 2} y={y(0) + 28} textAnchor="middle" fontSize={11} className={INK}>{g.label}</text>
               </g>
             );
           })}
-          <line x1={left} x2={width - 8} y1={y(0)} y2={y(0)} stroke="#a1a1aa" strokeWidth={1} />
+          <line x1={left} x2={width - 8} y1={y(0)} y2={y(0)} className="stroke-axis" strokeWidth={1} />
         </svg>
         {tip.view}
       </div>
@@ -144,13 +148,15 @@ export function ConfusionMatrix({ title, tp, fp, fn, tn, footnote }: {
   footnote?: ReactNode;
 }) {
   const max = Math.max(tp, fp, fn, tn, 1);
+  const isDark = useTheme().resolved === "dark";
+  const ramp = isDark ? SEQ_DARK : SEQ;
   const cell = (label: string, value: number, explain: string) => {
-    const step = value === 0 ? 0 : Math.max(1, Math.round((value / max) * (SEQ.length - 1)));
-    const dark = step >= 4;
+    const step = value === 0 ? 0 : Math.max(1, Math.round((value / max) * (ramp.length - 1)));
+    const dark = isDark ? step >= 1 : step >= 4;
     return (
       <div tabIndex={0} title={`${label}: ${value} — ${explain}`} aria-label={`${label}: ${value}. ${explain}`}
-        className="viz-mark flex h-20 flex-col items-center justify-center rounded-md outline-none ring-zinc-900 focus-visible:ring-2"
-        style={{ background: SEQ[step], color: dark ? "#ffffff" : INK }}>
+        className="viz-mark flex h-20 flex-col items-center justify-center rounded-xl outline-none ring-fg focus-visible:ring-2"
+        style={{ background: ramp[step], color: dark ? "#ffffff" : "#191919" }}>
         <span className="text-2xl font-semibold tabular-nums">{value}</span>
         <span className="text-xs font-medium">{label}</span>
       </div>
@@ -158,8 +164,8 @@ export function ConfusionMatrix({ title, tp, fp, fn, tn, footnote }: {
   };
   return (
     <div className="space-y-2">
-      <div className="text-sm font-semibold text-zinc-800">{title}</div>
-      <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-0.5 text-xs text-zinc-600">
+      <div className="text-sm font-semibold text-fg">{title}</div>
+      <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-0.5 text-xs text-fg-muted">
         <span />
         <span className="pb-1 text-center">reported</span>
         <span className="pb-1 text-center">not reported</span>
@@ -170,7 +176,7 @@ export function ConfusionMatrix({ title, tp, fp, fn, tn, footnote }: {
         {cell("FP", fp, "reported on a secure control, or not in a complete ground truth")}
         {cell("TN", tn, "tested secure control, nothing reported (untested units are never TN)")}
       </div>
-      {footnote && <div className="text-xs text-zinc-500">{footnote}</div>}
+      {footnote && <div className="text-xs text-fg-subtle">{footnote}</div>}
     </div>
   );
 }
@@ -196,15 +202,15 @@ export function CategoryBars({ rows, series }: {
             const ry = 4 + ri * (rowH + rowGap);
             return (
               <g key={r.label}>
-                <text x={left - 8} y={ry + rowH / 2 + 4} textAnchor="end" fontSize={11} fill={INK}>{r.label}</text>
+                <text x={left - 8} y={ry + rowH / 2 + 4} textAnchor="end" fontSize={11} className={INK}>{r.label}</text>
                 {series.map((s, si) => {
                   const v = r.values[s] ?? 0;
                   const by = ry + si * (bar + gap);
                   const lines = [`${r.label} — ${SERIES[s].label}`, s === "gt" ? `${v} known vulnerabilities` : `${v} detected (true positives)`];
                   return (
                     <g key={s}>
-                      {v > 0 && <path className="viz-mark" d={barPath(left, by, x(v) - left, bar)} fill={SERIES[s].color} />}
-                      <text x={(v > 0 ? x(v) : left) + 4} y={by + bar - 1} fontSize={9} fill={INK}>{v}</text>
+                      {v > 0 && <path className={`viz-mark ${SERIES[s].fill}`} d={barPath(left, by, x(v) - left, bar)} />}
+                      <text x={(v > 0 ? x(v) : left) + 4} y={by + bar - 1} fontSize={9} className={INK}>{v}</text>
                       <rect x={left} y={by - 1} width={width - left - right + 20} height={bar + 2} fill="transparent" {...hitProps(tip.at, tip.hide, lines)} />
                     </g>
                   );
@@ -212,7 +218,7 @@ export function CategoryBars({ rows, series }: {
               </g>
             );
           })}
-          <line x1={left} x2={left} y1={0} y2={height - 4} stroke="#a1a1aa" strokeWidth={1} />
+          <line x1={left} x2={left} y1={0} y2={height - 4} className="stroke-axis" strokeWidth={1} />
         </svg>
         {tip.view}
       </div>
@@ -240,14 +246,14 @@ export function DurationBars({ rows, format }: {
           const lines = [r.label, v == null ? "no measurement" : format(v), ...(r.detail ? [r.detail] : [])];
           return (
             <g key={r.key}>
-              <text x={left - 8} y={y + bar / 2 + 4} textAnchor="end" fontSize={11} fill={INK}>{r.label}</text>
-              {v != null && v > 0 && <path className="viz-mark" d={barPath(left, y, x(v) - left, bar)} fill={SERIES[r.key].color} />}
-              <text x={(v ? x(v) : left) + 6} y={y + bar / 2 + 4} fontSize={11} fill={v == null ? INK_2 : INK} fontWeight={600}>{v == null ? "n/a" : format(v)}</text>
+              <text x={left - 8} y={y + bar / 2 + 4} textAnchor="end" fontSize={11} className={INK}>{r.label}</text>
+              {v != null && v > 0 && <path className={`viz-mark ${SERIES[r.key].fill}`} d={barPath(left, y, x(v) - left, bar)} />}
+              <text x={(v ? x(v) : left) + 6} y={y + bar / 2 + 4} fontSize={11} className={v == null ? INK_2 : INK} fontWeight={600}>{v == null ? "n/a" : format(v)}</text>
               <rect x={left} y={y - 2} width={width - left} height={bar + 4} fill="transparent" {...hitProps(tip.at, tip.hide, lines)} />
             </g>
           );
         })}
-        <line x1={left} x2={left} y1={0} y2={height - 2} stroke="#a1a1aa" strokeWidth={1} />
+        <line x1={left} x2={left} y1={0} y2={height - 2} className="stroke-axis" strokeWidth={1} />
       </svg>
       {tip.view}
     </div>
@@ -256,10 +262,12 @@ export function DurationBars({ rows, format }: {
 
 // -- simple severity / status distribution (dashboard) ------------------------------------
 
-export function CountBars({ rows, color = "#257de0", unit = "" }: {
+export function CountBars({ rows, series = "ai", unit = "", label }: {
   rows: { label: string; value: number }[];
-  color?: string;
+  /** which validated slot to draw with (single series: no legend, the card title names it) */
+  series?: SeriesKey;
   unit?: string;
+  label?: string;
 }) {
   const tip = useTip();
   const bar = 14, rowGap = 10, left = 150, right = 40, width = 460;
@@ -268,20 +276,20 @@ export function CountBars({ rows, color = "#257de0", unit = "" }: {
   const x = (v: number) => left + (v / max) * (width - left - right);
   return (
     <div ref={tip.ref} className="relative">
-      <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ maxWidth: 640 }} role="group">
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ maxWidth: 640 }} role="group" aria-label={label}>
         {rows.map((r, i) => {
           const y = 2 + i * (bar + rowGap);
           const lines = [r.label, `${r.value}${unit}`];
           return (
             <g key={r.label}>
-              <text x={left - 8} y={y + bar / 2 + 4} textAnchor="end" fontSize={11} fill={INK}>{r.label}</text>
-              {r.value > 0 && <path className="viz-mark" d={barPath(left, y, x(r.value) - left, bar)} fill={color} />}
-              <text x={(r.value ? x(r.value) : left) + 5} y={y + bar / 2 + 4} fontSize={11} fill={INK}>{r.value}</text>
+              <text x={left - 8} y={y + bar / 2 + 4} textAnchor="end" fontSize={11} className={INK}>{r.label}</text>
+              {r.value > 0 && <path className={`viz-mark ${SERIES[series].fill}`} d={barPath(left, y, x(r.value) - left, bar)} />}
+              <text x={(r.value ? x(r.value) : left) + 5} y={y + bar / 2 + 4} fontSize={11} className={INK}>{r.value}</text>
               <rect x={left} y={y - 2} width={width - left} height={bar + 4} fill="transparent" {...hitProps(tip.at, tip.hide, lines)} />
             </g>
           );
         })}
-        <line x1={left} x2={left} y1={0} y2={height} stroke="#a1a1aa" strokeWidth={1} />
+        <line x1={left} x2={left} y1={0} y2={height} className="stroke-axis" strokeWidth={1} />
       </svg>
       {tip.view}
     </div>
