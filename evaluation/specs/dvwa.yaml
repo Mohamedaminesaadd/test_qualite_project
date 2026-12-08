@@ -1,0 +1,370 @@
+
+openapi: 3.0.3
+info:
+  title: DVWA Security Testing API
+  version: "1.0.0"
+
+servers:
+  - url: http://dvwa.lab
+
+tags:
+  - name: Authentication
+  - name: Brute Force
+  - name: Command Injection
+  - name: SQL Injection
+  - name: Blind SQL Injection
+  - name: File Inclusion
+  - name: File Upload
+  - name: XSS
+  - name: CSRF
+  - name: Security Configuration
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: PHPSESSID
+    securityCookie:
+      type: apiKey
+      in: cookie
+      name: security
+
+  schemas:
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        Login:
+          type: string
+      required:
+        - username
+        - password
+
+    BruteForceRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        Login:
+          type: string
+      required:
+        - username
+        - password
+
+    CommandInjectionRequest:
+      type: object
+      properties:
+        ip:
+          type: string
+        Submit:
+          type: string
+
+    SQLInjectionRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        Submit:
+          type: string
+
+    FileInclusionRequest:
+      type: object
+      properties:
+        page:
+          type: string
+
+    FileUploadRequest:
+      type: object
+      properties:
+        uploaded:
+          type: string
+          format: binary
+        Upload:
+          type: string
+
+    ReflectedXSSRequest:
+      type: object
+      properties:
+        name:
+          type: string
+
+    StoredXSSRequest:
+      type: object
+      properties:
+        txtName:
+          type: string
+        mtxMessage:
+          type: string
+      required:
+        - txtName
+        - mtxMessage
+
+    SecurityLevelRequest:
+      type: object
+      properties:
+        security:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+            - impossible
+        seclev_submit:
+          type: string
+
+security:
+  - sessionCookie: []
+    securityCookie: []
+
+paths:
+  /login.php:
+    get:
+      tags: [Authentication]
+      security: []
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: OK
+        "302":
+          description: Redirect
+
+  /logout.php:
+    get:
+      tags: [Authentication]
+      responses:
+        "200":
+          description: OK
+        "302":
+          description: Redirect
+
+  /index.php:
+    get:
+      tags: [Authentication]
+      responses:
+        "200":
+          description: OK
+        "302":
+          description: Redirect
+
+  /vulnerabilities/brute/:
+    get:
+      tags: [Brute Force]
+      parameters:
+        - name: username
+          in: query
+          schema:
+            type: string
+        - name: password
+          in: query
+          schema:
+            type: string
+        - name: Login
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+        "302":
+          description: Redirect
+
+  /vulnerabilities/exec/:
+    get:
+      tags: [Command Injection]
+      parameters:
+        - name: ip
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: Submit
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [Command Injection]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/CommandInjectionRequest"
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/sqli/:
+    get:
+      tags: [SQL Injection]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: Submit
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [SQL Injection]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SQLInjectionRequest"
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/sqli_blind/:
+    get:
+      tags: [Blind SQL Injection]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: Submit
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [Blind SQL Injection]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SQLInjectionRequest"
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/fi/:
+    get:
+      tags: [File Inclusion]
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/upload/:
+    get:
+      tags: [File Upload]
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [File Upload]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/FileUploadRequest"
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/xss_r/:
+    get:
+      tags: [XSS]
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/xss_s/:
+    get:
+      tags: [XSS]
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [XSS]
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/StoredXSSRequest"
+      responses:
+        "200":
+          description: OK
+
+  /vulnerabilities/csrf/:
+    get:
+      tags: [CSRF]
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [CSRF]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                password_new:
+                  type: string
+                password_conf:
+                  type: string
+                Change:
+                  type: string
+      responses:
+        "200":
+          description: OK
+
+  /security.php:
+    get:
+      tags: [Security Configuration]
+      responses:
+        "200":
+          description: OK
+    post:
+      tags: [Security Configuration]
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SecurityLevelRequest"
+      responses:
+        "200":
+          description: OK
